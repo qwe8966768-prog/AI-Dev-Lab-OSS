@@ -82,7 +82,7 @@ class CombinedTests(unittest.TestCase):
 
     def test_link_changed(self):
         path = self.linked_checkpoint()
-        transition(self.db, self.task_id, "pending", "in_progress")
+        transition(self.db, self.task_id, "pending", "in_progress", expected_revision=0)
         self.assertEqual(combined(self.repo, self.db, path)["checkpoint"]["task_linkage"], "changed")
 
     def test_link_missing(self):
