@@ -19,3 +19,10 @@
 ## 0.1.0-dev
 
 - Initial local Git metadata report and two basic tests.
+
+### RC2 changes
+
+- Mandatory revision-based compare-and-set for task transitions.
+- Explicit transactional queue schema v1 to v2 migration.
+- Cleanup of newly created database after initialization failure.
+- Added ABA, migration and failure regression tests; RC2 validation pending.
