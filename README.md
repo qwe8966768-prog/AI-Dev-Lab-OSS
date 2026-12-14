@@ -44,3 +44,9 @@ Replace /private with an existing local directory. On Windows use an appropriate
 ### 中文說明
 
 V0.2 開發版支援本機 SQLite 任務佇列、不可覆寫的任務檢查點與整合交接報告。請將私人資料存放在專案外，或確認目標專案的 Git 忽略規則。預設僅輸出統計與比對結果，不包含任務文字及 Git 識別資訊。資料庫與檢查點未加密，且不同資料來源非同步原子快照。恢復檢查不會執行任務或修改 Git 歷史。
+
+### Linking a checkpoint to a task
+
+Copy the task ID returned by the queue's add command and pass it to checkpoint save using --task-id ID. Supply the corresponding task title, state and next step. Combined reports classify the linkage as matched, changed, missing, unlinked or not_checked. This is a consistency check, not proof that a task was executed, and the identifier is omitted from the combined report. Older checkpoints remain supported.
+
+使用 --task-id 指定佇列任務 ID，並填寫對應任務名稱、狀態及下一步。整合報告會比對資料是否一致，但不會自動執行任務。舊版檢查點仍可使用。
