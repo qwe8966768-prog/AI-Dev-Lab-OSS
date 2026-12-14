@@ -95,3 +95,40 @@ class CheckpointTests(unittest.TestCase):
     def test_task_size_limit(self):
         with self.assertRaises(ValueError):
             create_checkpoint(self.root, self.path, "x" * 100001, "pending", "")
+
+    def test_sync_failure_does_not_publish(self):
+        from unittest.mock import patch
+        with patch("checkpoint.os.fsync", side_effect=OSError("simulated sync failure")):
+            with self.assertRaises(OSError):
+                self.save()
+        self.assertFalse(self.path.exists())
+        self.assertEqual(list(self.path.parent.glob(".checkpoint-*.tmp")), [])
+
+    def test_link_failure_does_not_publish(self):
+        from unittest.mock import patch
+        with patch("checkpoint.os.link", side_effect=OSError("unsupported filesystem")):
+            with self.assertRaises(OSError):
+                self.save()
+        self.assertFalse(self.path.exists())
+        self.assertEqual(list(self.path.parent.glob(".checkpoint-*.tmp")), [])
+
+    def test_publish_only_complete_payload(self):
+        from unittest.mock import patch
+        import os
+        original_link = os.link
+        def verify(source, target):
+            self.assertFalse(Path(target).exists())
+            data = json.loads(Path(source).read_text(encoding="utf-8"))
+            self.assertEqual(data["task"], "測試任務")
+            return original_link(source, target)
+        with patch("checkpoint.os.link", side_effect=verify):
+            saved = self.save()
+        self.assertEqual(load_checkpoint(self.path), saved)
+        self.assertEqual(list(self.path.parent.glob(".checkpoint-*.tmp")), [])
+
+    def test_existing_target_leaves_no_temporary_file(self):
+        self.path.write_text("keep", encoding="utf-8")
+        with self.assertRaises(FileExistsError):
+            self.save()
+        self.assertEqual(self.path.read_text(encoding="utf-8"), "keep")
+        self.assertEqual(list(self.path.parent.glob(".checkpoint-*.tmp")), [])
