@@ -20,7 +20,9 @@ def baseline(repo):
         "dirty": bool(git(root, "status", "--porcelain=v1", "--untracked-files=normal")),
     }
 
-def create_checkpoint(repo, path, task, state, next_step):
+def create_checkpoint(repo, path, task, state, next_step, task_id=None):
+    if task_id is not None and (not isinstance(task_id, str) or not re.fullmatch(r'[0-9a-f]{32}', task_id)):
+        raise ValueError('Invalid task ID')
     if not isinstance(task, str) or not task.strip():
         raise ValueError("Task must not be empty")
     if state not in STATES or not isinstance(next_step, str):
@@ -31,6 +33,8 @@ def create_checkpoint(repo, path, task, state, next_step):
             "created_utc": datetime.now(timezone.utc).isoformat(),
             "task": task, "state": state, "next_step": next_step,
             "git": baseline(repo)}
+    if task_id is not None:
+        data["task_id"] = task_id
     payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     target = Path(path)
     # Exclusive creation; restrict permissions on POSIX. Never replace an existing file.
@@ -57,6 +61,8 @@ def load_checkpoint(path):
         raise ValueError("Unsupported checkpoint schema")
     if any(not isinstance(data.get(k), str) for k in ("created_utc", "task", "state", "next_step")) or not data["task"].strip() or data["state"] not in STATES:
         raise ValueError("Invalid checkpoint task")
+    if "task_id" in data and (not isinstance(data["task_id"], str) or not re.fullmatch(r"[0-9a-f]{32}", data["task_id"])):
+        raise ValueError("Invalid task ID")
     info = data.get("git")
     if not isinstance(info, dict) or any(not isinstance(info.get(k), str) for k in ("root", "commit", "branch")) or type(info.get("dirty")) is not bool:
         raise ValueError("Invalid Git baseline")
@@ -75,7 +81,7 @@ def compare_checkpoint(repo, path):
             "same_branch": same_branch, "saved_dirty": old["dirty"],
             "current_dirty": current["dirty"],
             "baseline_matches": same_root and same_commit and same_branch and not old["dirty"] and not current["dirty"],
-            "task": saved["task"], "state": saved["state"], "next_step": saved["next_step"]}
+            "task_id": saved.get("task_id"), "task": saved["task"], "state": saved["state"], "next_step": saved["next_step"]}
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
@@ -84,6 +90,7 @@ def main():
     save.add_argument("repository")
     save.add_argument("file")
     save.add_argument("--task", required=True)
+    save.add_argument("--task-id", help="Optional UUID hex from task queue")
     save.add_argument("--state", choices=STATES, default="in_progress")
     save.add_argument("--next", dest="next_step", default="")
     show = sub.add_parser("show")
@@ -94,7 +101,7 @@ def main():
     a = p.parse_args()
     try:
         if a.command == "save":
-            create_checkpoint(a.repository, a.file, a.task, a.state, a.next_step)
+            create_checkpoint(a.repository, a.file, a.task, a.state, a.next_step, a.task_id)
             print("Checkpoint saved locally.")
         elif a.command == "show":
             print(json.dumps(load_checkpoint(a.file), ensure_ascii=False, indent=2))
