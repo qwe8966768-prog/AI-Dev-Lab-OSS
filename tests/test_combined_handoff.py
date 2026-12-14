@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from combined_handoff import combined
 from checkpoint import create_checkpoint
-from task_queue import initialize, add_task
+from task_queue import initialize, add_task, transition
 from handoff import render
 
 
@@ -24,7 +24,7 @@ class CombinedTests(unittest.TestCase):
         self.db = root / "tasks.sqlite3"
         self.cp = root / "task.checkpoint.json"
         initialize(self.db)
-        add_task(self.db, "PRIVATE_TITLE", "PRIVATE_NEXT")
+        self.task_id = add_task(self.db, "PRIVATE_TITLE", "PRIVATE_NEXT")
         create_checkpoint(self.repo, self.cp, "PRIVATE_CHECKPOINT", "pending", "PRIVATE_STEP")
 
     def test_default_redaction(self):
@@ -68,3 +68,34 @@ class CombinedTests(unittest.TestCase):
     def test_markdown(self):
         report = combined(self.repo, self.db, self.cp)
         self.assertIn("開發交接報告", render(report, "markdown", "zh-TW"))
+
+    def linked_checkpoint(self, task_id=None):
+        path = self.cp.with_name("linked.checkpoint.json")
+        create_checkpoint(self.repo, path, "PRIVATE_TITLE", "pending", "PRIVATE_NEXT",
+                          self.task_id if task_id is None else task_id)
+        return path
+
+    def test_link_matched(self):
+        report = combined(self.repo, self.db, self.linked_checkpoint())
+        self.assertEqual(report["checkpoint"]["task_linkage"], "matched")
+        self.assertNotIn(self.task_id, json.dumps(report))
+
+    def test_link_changed(self):
+        path = self.linked_checkpoint()
+        transition(self.db, self.task_id, "pending", "in_progress")
+        self.assertEqual(combined(self.repo, self.db, path)["checkpoint"]["task_linkage"], "changed")
+
+    def test_link_missing(self):
+        from uuid import uuid4
+        path = self.linked_checkpoint(uuid4().hex)
+        self.assertEqual(combined(self.repo, self.db, path)["checkpoint"]["task_linkage"], "missing")
+
+    def test_link_unchecked(self):
+        self.assertEqual(combined(self.repo, checkpoint=self.linked_checkpoint())["checkpoint"]["task_linkage"], "not_checked")
+
+    def test_legacy_unlinked(self):
+        self.assertEqual(combined(self.repo, self.db, self.cp)["checkpoint"]["task_linkage"], "unlinked")
+
+    def test_invalid_task_id(self):
+        with self.assertRaises(ValueError):
+            self.linked_checkpoint("invalid")
