@@ -1,5 +1,7 @@
 # Security
 
-This is an early local-only prototype. Reports can disclose tracked filenames, branch names and Git commit identifiers. Never publish reports without reviewing them for confidential information. Do not commit credentials, private source code or generated handoff reports.
+The tool is local-only and omits branch names, commit identifiers and tracked paths by default. The --include-identifiers option includes these potentially confidential values. Reports still reveal timestamps and change counts/status codes. Errors may expose local Git diagnostics. No comprehensive security audit has been performed.
 
-Report suspected vulnerabilities privately using GitHub's private vulnerability reporting if enabled; otherwise open an issue requesting a private reporting channel without disclosing the vulnerability. No security audit has been completed.
+Review every report before sharing. Never commit credentials, private source or confidential reports.
+
+Report vulnerabilities privately using GitHub's private vulnerability reporting if enabled; otherwise request a private reporting channel without disclosing vulnerability details.
