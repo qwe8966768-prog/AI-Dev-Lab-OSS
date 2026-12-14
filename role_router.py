@@ -1,0 +1,68 @@
+"""Role-based provider routing; never executes generated instructions."""
+from dataclasses import dataclass
+from provider import Message, Request, Response, complete, validate_text
+from provider_registry import ProviderRegistry, _identifier, _capabilities
+
+
+@dataclass(frozen=True)
+class RoleSpec:
+    role_id: str
+    instruction: str
+    required: frozenset[str]
+    max_output_tokens: int = 1024
+    allow_external: bool = False
+
+    def __post_init__(self):
+        _identifier(self.role_id)
+        validate_text(self.instruction, "Role instruction", 10000)
+        _capabilities(self.required)
+        if type(self.max_output_tokens) is not int or not 1 <= self.max_output_tokens <= 32768:
+            raise ValueError("Invalid role token budget")
+        if type(self.allow_external) is not bool:
+            raise ValueError("Invalid role external policy")
+
+
+DEFAULT_ROLES = (
+    RoleSpec("developer", "Propose code changes; explain limitations.", frozenset({"code"})),
+    RoleSpec("reviewer", "Review changes and identify defects; do not approve automatically.", frozenset({"review"})),
+    RoleSpec("tester", "Propose tests and distinguish executed tests from suggestions.", frozenset({"test"})),
+    RoleSpec("manager", "Summarize progress and propose next steps; do not authorize actions.", frozenset({"planning"})),
+)
+
+
+@dataclass(frozen=True)
+class RouteResult:
+    role_id: str
+    provider_id: str
+    response: Response
+
+
+class RoleRouter:
+    """Single-threaded routing with explicit role and call-level external consent."""
+
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES):
+        if not isinstance(registry, ProviderRegistry):
+            raise ValueError("Invalid registry")
+        self._registry = registry
+        self._roles = {}
+        for role in roles:
+            if not isinstance(role, RoleSpec) or role.role_id in self._roles:
+                raise ValueError("Invalid or duplicate role")
+            self._roles[role.role_id] = role
+
+    def dispatch(self, role_id, request, *, allow_external=False):
+        _identifier(role_id)
+        if role_id not in self._roles:
+            raise ValueError("Unknown role")
+        if type(allow_external) is not bool or not isinstance(request, Request):
+            raise ValueError("Invalid routing request")
+        role = self._roles[role_id]
+        if request.max_output_tokens > role.max_output_tokens:
+            raise ValueError("Request exceeds role budget")
+        if any(m.role == "system" for m in request.messages):
+            raise ValueError("Caller system messages are not accepted")
+        prepared = Request((Message("system", role.instruction),) + request.messages,
+                           request.max_output_tokens)
+        spec, adapter = self._registry.select(role.required,
+            allow_external=role.allow_external and allow_external)
+        return RouteResult(role_id, spec.provider_id, complete(adapter, prepared))
