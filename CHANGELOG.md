@@ -1,9 +1,14 @@
 # Changelog
 
+## 0.1.0 (release candidate)
+
+- Default omission of branch names, commit IDs and tracked paths.
+- Explicit --include-identifiers option for detailed reports.
+- English and Traditional Chinese Markdown headings with manual TODO sections.
+- JSON output and exclusive file creation retained.
+- Six local unit tests; cross-platform CI configured.
+- No comprehensive security audit; task recovery and multi-agent integration remain planned.
+
 ## 0.1.0-dev
 
-- Local JSON handoff reports with branch, commit and tracked change status.
-- Recent abbreviated commit IDs.
-- No external API or third-party Python dependencies.
-- Basic tests for tracked edits and invalid repositories.
-- Known limitations: requires at least one Git commit; filenames and branch names are not redacted; task recovery and multi-agent collaboration are planned, not implemented.
+- Initial local Git metadata report and two basic tests.
