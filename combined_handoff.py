@@ -28,6 +28,20 @@ def combined(repo, database=None, checkpoint=None, include_identifiers=False,
         keys = ("same_root", "same_commit", "same_branch", "saved_dirty",
                 "current_dirty", "baseline_matches", "state")
         report["checkpoint"] = {k: comparison[k] for k in keys}
+        task_id = comparison["task_id"]
+        if task_id is None:
+            linkage = "unlinked"
+        elif database is None:
+            linkage = "not_checked"
+        else:
+            linked = next((t for t in tasks if t["id"] == task_id), None)
+            if linked is None:
+                linkage = "missing"
+            elif linked["state"] != comparison["state"] or linked["title"] != comparison["task"] or linked["next_step"] != comparison["next_step"]:
+                linkage = "changed"
+            else:
+                linkage = "matched"
+        report["checkpoint"]["task_linkage"] = linkage
         if include_task_text:
             report["checkpoint"].update(
                 task=comparison["task"], next_step=comparison["next_step"])
