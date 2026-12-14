@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Private AI-Dev-Lab state (never commit)
+.ai-dev-lab/
+*.checkpoint.json
