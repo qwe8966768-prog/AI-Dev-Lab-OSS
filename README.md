@@ -1,29 +1,30 @@
 # AI-Dev-Lab OSS
 
-Early prototype (v0.1.0-dev) for local, provider-independent AI development handoffs. Python 3.10+ and Git required. No API key or third-party Python packages required.
+A small local Git handoff tool for AI-assisted software development (v0.1.0 release candidate). It helps developers transfer project status between sessions and tools without sending source files to a service.
 
 ## Quick start
 
-```sh
-git clone https://github.com/qwe8966768-prog/AI-Dev-Lab-OSS.git
-cd AI-Dev-Lab-OSS
-python handoff.py /path/to/git/repo
-python handoff.py /path/to/git/repo -o handoff.json
-python -m unittest discover -s tests -v
-```
+Requires Python 3.10+ and Git. No external Python dependencies or API credentials.
 
-Reports include branch, commit, tracked change status and recent commit IDs. No file contents, diffs, remote URLs or untracked files are collected. Tracked filenames and branch names can still reveal confidential information; review reports before sharing. Requires an existing commit. No network requests are made by this tool.
+    git clone https://github.com/qwe8966768-prog/AI-Dev-Lab-OSS.git
+    cd AI-Dev-Lab-OSS
+    python handoff.py .
+    python handoff.py . --format markdown --lang zh-TW -o handoff.md
+    python -m unittest discover -s tests -v
+
+Pass any local Git working tree as the repository argument. Default reports include a UTC timestamp, tracked change count and status codes. Use --include-identifiers only when necessary to include branch names, commit IDs and tracked paths (requires an existing commit). Untracked files and file contents are not collected. Review all reports before sharing; default redaction is not a comprehensive security guarantee.
+
+Markdown includes editable TODO sections for pending tasks, known issues and next steps. These sections are not automatically inferred.
 
 ## 繁體中文
 
-本專案為 AI 開發交接工具的初期原型。可輸出 Git 分支、提交識別碼與已追蹤檔案變更狀態。不讀取檔案內容、不收集未追蹤檔案，不需 API 金鑰。分享前仍須人工檢查檔名與分支名稱。使用方式：安裝 Python 3.10 以上與 Git，依上方指令下載專案並執行。
+本工具用於跨 AI 對話的 Git 開發交接，預設只輸出時間、已追蹤檔案變更數量及狀態碼。支援 JSON 及 Markdown，Markdown 標題可選中英文，任務與下一步需手動填寫。若需要分支、Commit 與檔名，可加上 --include-identifiers，但須先確認資料可公開。工具本身不發送網路請求。
+
+Windows: run handoff.cmd from Command Prompt, optionally followed by a repository path and CLI arguments.
 
 ## Roadmap
 
-- v0.1: Markdown handoff, configurable filename redaction, expanded tests.
 - v0.2: Task checkpoints and recovery metadata.
 - v0.3: Provider-independent agent interfaces.
 
-Task recovery and multi-agent collaboration are planned, not implemented. Contributions are welcome; see CONTRIBUTING.md and SECURITY.md.
-
-License: MIT.
+These are planned features, not existing capabilities. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
