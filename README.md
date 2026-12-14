@@ -27,4 +27,38 @@ Windows: run handoff.cmd from Command Prompt, optionally followed by a repositor
 - v0.2: Task checkpoints and recovery metadata.
 - v0.3: Provider-independent agent interfaces.
 
-These are planned features, not existing capabilities. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+The v0.2 features below are development previews; v0.3 remains planned. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+
+## V0.2 development preview
+
+Create a private state directory (keep it outside the repository or explicitly ignore it in the target repository).
+
+    python task_queue.py /private/tasks.sqlite3 init
+    python task_queue.py /private/tasks.sqlite3 add "Review tests" --next "Run regression tests"
+    python task_queue.py /private/tasks.sqlite3 list
+    python checkpoint.py save . /private/task.checkpoint.json --task "Review tests" --next "Run regression tests"
+    python combined_handoff.py . --database /private/tasks.sqlite3 --checkpoint /private/task.checkpoint.json --format markdown --lang zh-TW
+
+Replace /private with an existing local directory. On Windows use an appropriate Windows path. Checkpoints and task databases are unencrypted private records. The combined report omits task text and Git identifiers by default; explicitly opt in with --include-task-text or --include-identifiers. The sources are read independently, not as an atomic snapshot. Review every report before sharing. This tool never executes tasks or restores source code.
+
+### 中文說明
+
+V0.2 開發版支援本機 SQLite 任務佇列、不可覆寫的任務檢查點與整合交接報告。請將私人資料存放在專案外，或確認目標專案的 Git 忽略規則。預設僅輸出統計與比對結果，不包含任務文字及 Git 識別資訊。資料庫與檢查點未加密，且不同資料來源非同步原子快照。恢復檢查不會執行任務或修改 Git 歷史。
+
+### Linking a checkpoint to a task
+
+Copy the task ID returned by the queue's add command and pass it to checkpoint save using --task-id ID. Supply the corresponding task title, state and next step. Combined reports classify the linkage as matched, changed, missing, unlinked or not_checked. This is a consistency check, not proof that a task was executed, and the identifier is omitted from the combined report. Older checkpoints remain supported.
+
+使用 --task-id 指定佇列任務 ID，並填寫對應任務名稱、狀態及下一步。整合報告會比對資料是否一致，但不會自動執行任務。舊版檢查點仍可使用。
+
+### Queue revision control (RC2)
+
+Back up an existing version-1 database before upgrading. Run `python task_queue.py /private/tasks.sqlite3 migrate` explicitly; normal commands do not migrate automatically. List tasks to obtain the current ID, state and revision. For a new pending task with revision 0, run `python task_queue.py /private/tasks.sqlite3 set TASK_ID --from pending --to in_progress --revision 0`. Replace TASK_ID and revision with actual values. Each successful transition increments the revision. Stale updates fail; reload before retrying.
+
+RC2 使用任務版本號防止過期更新。舊資料庫請先備份，再明確執行 migrate。更新任務前先讀取最新狀態及 revision；更新成功後版本號加一。此功能不代表跨資料來源的原子快照。
+
+### Checkpoint publication (RC3)
+
+Checkpoint creation requires a local filesystem that supports hard links. A complete temporary file is published without overwriting existing checkpoints. Unsupported filesystems fail rather than silently falling back to unsafe writes. A hard process kill may leave private `.checkpoint-*.tmp` files; remove only confirmed abandoned files when no writer is active. This is not a power-loss durability guarantee.
+
+RC3 採用完整暫存檔寫入後再以硬連結發布，不覆寫正式檔案。不支援硬連結的檔案系統會拒絕寫入。強制中斷可能留下私人暫存檔；確認無寫入程序後才可清理。

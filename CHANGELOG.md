@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.2.0 (development preview)
+
+- Local task checkpoints and Git baseline comparisons.
+- SQLite task queue with guarded state transitions.
+- Combined JSON and bilingual Markdown reports with independent opt-in for task text and Git identifiers.
+- Added regression test cases; cross-platform validation pending.
+
+### RC2 changes
+
+- Mandatory revision-based compare-and-set for task transitions.
+- Explicit transactional queue schema v1 to v2 migration.
+- Cleanup of newly created database after initialization failure.
+- Added ABA, migration and failure regression tests; RC2 validation pending.
+
+### RC3 changes
+
+- Publish synced checkpoint contents using a non-overwriting same-directory hard link.
+- Fail closed on filesystems without hard-link support.
+- Ignore abandoned checkpoint staging files in this repository; other repositories require their own ignore rules.
+- Added four publication failure and integrity tests.
+- RC3 source 2ddc4ec: Windows and Ubuntu unittest steps succeeded for Python 3.10 and 3.12; macOS pending. Final release validation remains pending.
+
 ## 0.1.0 (release candidate)
 
 - Default omission of branch names, commit IDs and tracked paths.
