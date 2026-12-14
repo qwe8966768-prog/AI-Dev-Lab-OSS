@@ -225,3 +225,4 @@ __marimo__/
 # Private AI-Dev-Lab state (never commit)
 .ai-dev-lab/
 *.checkpoint.json
+.checkpoint-*.tmp
