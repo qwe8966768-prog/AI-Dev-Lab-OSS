@@ -27,4 +27,20 @@ Windows: run handoff.cmd from Command Prompt, optionally followed by a repositor
 - v0.2: Task checkpoints and recovery metadata.
 - v0.3: Provider-independent agent interfaces.
 
-These are planned features, not existing capabilities. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+The v0.2 features below are development previews; v0.3 remains planned. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+
+## V0.2 development preview
+
+Create a private state directory (keep it outside the repository or explicitly ignore it in the target repository).
+
+    python task_queue.py /private/tasks.sqlite3 init
+    python task_queue.py /private/tasks.sqlite3 add "Review tests" --next "Run regression tests"
+    python task_queue.py /private/tasks.sqlite3 list
+    python checkpoint.py save . /private/task.checkpoint.json --task "Review tests" --next "Run regression tests"
+    python combined_handoff.py . --database /private/tasks.sqlite3 --checkpoint /private/task.checkpoint.json --format markdown --lang zh-TW
+
+Replace /private with an existing local directory. On Windows use an appropriate Windows path. Checkpoints and task databases are unencrypted private records. The combined report omits task text and Git identifiers by default; explicitly opt in with --include-task-text or --include-identifiers. The sources are read independently, not as an atomic snapshot. Review every report before sharing. This tool never executes tasks or restores source code.
+
+### 中文說明
+
+V0.2 開發版支援本機 SQLite 任務佇列、不可覆寫的任務檢查點與整合交接報告。請將私人資料存放在專案外，或確認目標專案的 Git 忽略規則。預設僅輸出統計與比對結果，不包含任務文字及 Git 識別資訊。資料庫與檢查點未加密，且不同資料來源非同步原子快照。恢復檢查不會執行任務或修改 Git 歷史。
