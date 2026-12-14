@@ -1,0 +1,15 @@
+# V0.3 provider collaboration preview (dev.4)
+
+The fixed offline collaboration sequence is developer → reviewer → tester.
+Register trusted local adapters with code, review and test capability labels.
+Call collaborate(router, task, max_steps=3, max_output_tokens=1024).
+The result contains completed stage drafts, provider IDs, status and a safe error code if blocked.
+A completed sequence is not proof of successful software development, review or test execution.
+
+Prior outputs are passed as explicitly untrusted text. This is not a prompt-injection defense.
+No external providers are selected by this workflow; this is a selection policy, not a network sandbox.
+There are no automatic retries, wall-clock timeouts, parallel execution, persistent stage records or real API adapters.
+Token limits apply per request and do not enforce aggregate usage or monetary cost.
+Keep results private; the drafts may contain confidential text.
+
+本版使用離線模擬流程，依序由開發者、審查者及測試者產生草稿。遇到異常或步數上限時停止，保留已完成階段於記憶體。完成狀態不代表實際程式修改、測試或驗收成功。尚未支援持久化、逾時、備援或真實 AI API。
