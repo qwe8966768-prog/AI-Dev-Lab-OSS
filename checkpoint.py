@@ -4,6 +4,7 @@ import json
 import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from handoff import git
@@ -37,18 +38,21 @@ def create_checkpoint(repo, path, task, state, next_step, task_id=None):
         data["task_id"] = task_id
     payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
     target = Path(path)
-    # Exclusive creation; restrict permissions on POSIX. Never replace an existing file.
+    # Publish a fully written file using a same-directory hard link.
+    # No unsafe overwrite fallback on filesystems without hard-link support.
     if len(payload.encode("utf-8")) > 1024 * 1024:
         raise ValueError("Checkpoint exceeds 1 MiB")
-    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    fd, temporary = tempfile.mkstemp(prefix=".checkpoint-", suffix=".tmp",
+                                     dir=target.parent)
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as f:
             f.write(payload)
             f.flush()
             os.fsync(f.fileno())
-    except BaseException:
-        target.unlink(missing_ok=True)
-        raise
+        # link fails if target exists, including a dangling symlink.
+        os.link(temporary, target)
+    finally:
+        Path(temporary).unlink(missing_ok=True)
     return data
 
 def load_checkpoint(path):
