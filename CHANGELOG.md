@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 (development preview)
+
+- Local task checkpoints and Git baseline comparisons.
+- SQLite task queue with guarded state transitions.
+- Combined JSON and bilingual Markdown reports with independent opt-in for task text and Git identifiers.
+- Added regression test cases; cross-platform validation pending.
+
 ## 0.1.0 (release candidate)
 
 - Default omission of branch names, commit IDs and tracked paths.
