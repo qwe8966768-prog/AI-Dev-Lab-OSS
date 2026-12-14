@@ -1,6 +1,7 @@
 """Local, immutable development checkpoints. Never modifies Git history."""
 import argparse
 import json
+import os
 import re
 import subprocess
 from pathlib import Path
@@ -24,18 +25,34 @@ def create_checkpoint(repo, path, task, state, next_step):
         raise ValueError("Task must not be empty")
     if state not in STATES or not isinstance(next_step, str):
         raise ValueError("Invalid task state or next step")
+    if len(task.encode("utf-8")) + len(next_step.encode("utf-8")) > 100000:
+        raise ValueError("Task text exceeds size limit")
     data = {"schema_version": VERSION,
             "created_utc": datetime.now(timezone.utc).isoformat(),
             "task": task, "state": state, "next_step": next_step,
             "git": baseline(repo)}
-    with Path(path).open("x", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=2)
-        f.write("\n")
+    payload = json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+    target = Path(path)
+    # Exclusive creation; restrict permissions on POSIX. Never replace an existing file.
+    if len(payload.encode("utf-8")) > 1024 * 1024:
+        raise ValueError("Checkpoint exceeds 1 MiB")
+    fd = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(payload)
+            f.flush()
+            os.fsync(f.fileno())
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
     return data
 
 def load_checkpoint(path):
-    with Path(path).open(encoding="utf-8") as f:
-        data = json.load(f)
+    with Path(path).open("rb") as f:
+        raw = f.read(1024 * 1024 + 1)
+    if len(raw) > 1024 * 1024:
+        raise ValueError("Checkpoint exceeds 1 MiB")
+    data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict) or type(data.get("schema_version")) is not int or data["schema_version"] != VERSION:
         raise ValueError("Unsupported checkpoint schema")
     if any(not isinstance(data.get(k), str) for k in ("created_utc", "task", "state", "next_step")) or not data["task"].strip() or data["state"] not in STATES:
