@@ -50,3 +50,9 @@ V0.2 開發版支援本機 SQLite 任務佇列、不可覆寫的任務檢查點�
 Copy the task ID returned by the queue's add command and pass it to checkpoint save using --task-id ID. Supply the corresponding task title, state and next step. Combined reports classify the linkage as matched, changed, missing, unlinked or not_checked. This is a consistency check, not proof that a task was executed, and the identifier is omitted from the combined report. Older checkpoints remain supported.
 
 使用 --task-id 指定佇列任務 ID，並填寫對應任務名稱、狀態及下一步。整合報告會比對資料是否一致，但不會自動執行任務。舊版檢查點仍可使用。
+
+### Queue revision control (RC2)
+
+Back up an existing version-1 database before upgrading. Run `python task_queue.py /private/tasks.sqlite3 migrate` explicitly; normal commands do not migrate automatically. List tasks to obtain the current ID, state and revision. For a new pending task with revision 0, run `python task_queue.py /private/tasks.sqlite3 set TASK_ID --from pending --to in_progress --revision 0`. Replace TASK_ID and revision with actual values. Each successful transition increments the revision. Stale updates fail; reload before retrying.
+
+RC2 使用任務版本號防止過期更新。舊資料庫請先備份，再明確執行 migrate。更新任務前先讀取最新狀態及 revision；更新成功後版本號加一。此功能不代表跨資料來源的原子快照。
