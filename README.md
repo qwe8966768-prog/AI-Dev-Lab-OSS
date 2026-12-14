@@ -56,3 +56,9 @@ Copy the task ID returned by the queue's add command and pass it to checkpoint s
 Back up an existing version-1 database before upgrading. Run `python task_queue.py /private/tasks.sqlite3 migrate` explicitly; normal commands do not migrate automatically. List tasks to obtain the current ID, state and revision. For a new pending task with revision 0, run `python task_queue.py /private/tasks.sqlite3 set TASK_ID --from pending --to in_progress --revision 0`. Replace TASK_ID and revision with actual values. Each successful transition increments the revision. Stale updates fail; reload before retrying.
 
 RC2 使用任務版本號防止過期更新。舊資料庫請先備份，再明確執行 migrate。更新任務前先讀取最新狀態及 revision；更新成功後版本號加一。此功能不代表跨資料來源的原子快照。
+
+### Checkpoint publication (RC3)
+
+Checkpoint creation requires a local filesystem that supports hard links. A complete temporary file is published without overwriting existing checkpoints. Unsupported filesystems fail rather than silently falling back to unsafe writes. A hard process kill may leave private `.checkpoint-*.tmp` files; remove only confirmed abandoned files when no writer is active. This is not a power-loss durability guarantee.
+
+RC3 採用完整暫存檔寫入後再以硬連結發布，不覆寫正式檔案。不支援硬連結的檔案系統會拒絕寫入。強制中斷可能留下私人暫存檔；確認無寫入程序後才可清理。
