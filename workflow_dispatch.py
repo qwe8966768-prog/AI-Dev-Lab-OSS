@@ -11,6 +11,7 @@ def propose(workflow,router,role,*,max_output_tokens=1024):
         raise ValueError("Invalid role")
     task=next(t for t in workflow.plan.tasks if t.task_id==workflow.active)
     request=Request((Message("user",workflow.plan.goal.objective),Message("user",task.description)),max_output_tokens)
+    workflow.reserve_role(role)
     try:
         return router.dispatch(role,request,allow_external=False,max_attempts=1)
     except BudgetExceeded:

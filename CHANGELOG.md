@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0 (RC1 candidate; validation pending)
+
+- Immutable goals and task graphs, explicit workflow transitions and operator evidence gates.
+- Bounded claims and one proposal per role per claim, manual snapshots and metadata reports.
+- Offline budget integration; no automatic replay, execution or verified evidence.
+
+
 ## 0.4.0 (RC8 candidate; validation pending)
 
 - Global and per-provider output reservations, usage estimates, guarded requeue and optional SQLite usage history.

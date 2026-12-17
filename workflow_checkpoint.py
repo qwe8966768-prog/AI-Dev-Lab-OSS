@@ -29,12 +29,25 @@ def save(workflow,path):
     finally:
         os.unlink(tmp)
 
+def _unique(pairs):
+    result={}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError('Duplicate snapshot key')
+        result[key]=value
+    return result
+
 def load(path):
     with open(path,"rb") as f:
         raw=f.read(4*1024*1024+1)
     if len(raw)>4*1024*1024:
         raise ValueError("Snapshot too large")
-    d=json.loads(raw)
+    try:
+        return _restore(json.loads(raw,object_pairs_hook=_unique))
+    except (KeyError,TypeError,AttributeError,RecursionError) as exc:
+        raise ValueError('Invalid snapshot') from None
+
+def _restore(d):
     if type(d["version"]) is not int or d["version"]!=1:
         raise ValueError("Unsupported snapshot")
     g=d["plan"]["goal"]
@@ -50,9 +63,13 @@ def load(path):
     evidence=tuple(Evidence(**e) for e in d["evidence"])
     if not isinstance(done,list) or len(set(done))!=len(done) or not isinstance(attempts,dict):
         raise ValueError("Invalid snapshot state")
+    if any(not isinstance(x,str) for x in done):
+        raise ValueError('Invalid completed task')
     ready={t.task_id for t in plan.ready(done)}
     if set(attempts)-ids or any(type(n) is not int or not 1<=n<=goal.max_rounds for n in attempts.values()) or not set(done)<=set(attempts):
         raise ValueError("Invalid attempts")
+    if any(key not in set(done)|ready for key in attempts):
+        raise ValueError('Attempt before dependencies')
     if state in ("running","blocked"):
         if active not in ready or active not in attempts or (state=="running" and reason is not None) or (state=="blocked" and reason not in ("manual","budget","ambiguous","interrupted")):
             raise ValueError("Invalid active claim")

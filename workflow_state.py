@@ -10,8 +10,10 @@ class Workflow:
         self._attempts={}
         self._reason=None
         self._evidence=()
+        self._roles=set()
         self._completed=set()
         self._active=None
+        self._roles.clear()
         self._state="pending"
     @property
     def plan(self):
@@ -37,13 +39,19 @@ class Workflow:
         if self._attempts.get(task_id,0)>=self.plan.goal.max_rounds:
             raise ValueError("Round limit reached")
         self._attempts[task_id]=self._attempts.get(task_id,0)+1
+        self._roles.clear()
         self._active=task_id
         self._state="running"
+    def reserve_role(self,role):
+        if self.state!="running" or role not in ("developer","reviewer","tester","manager") or role in self._roles:
+            raise ValueError("Role already attempted or invalid")
+        self._roles.add(role)
     def finish(self,task_id,*,operator_confirmed=False):
         if self.state!="running" or task_id!=self.active or operator_confirmed is not True:
             raise ValueError("Task completion not authorized")
         self._completed.add(task_id)
         self._active=None
+        self._roles.clear()
         self._state="review" if len(self.completed)==len(self.plan.tasks) else "pending"
     def block(self,reason="manual"):
         if self.state!="running":
@@ -58,6 +66,7 @@ class Workflow:
         if self._attempts[self.active]>=self.plan.goal.max_rounds:
             raise ValueError("Round limit reached")
         self._active=None
+        self._roles.clear()
         self._reason=None
         self._state="pending"
     def approve(self,evidence,*,operator_confirmed=False):
