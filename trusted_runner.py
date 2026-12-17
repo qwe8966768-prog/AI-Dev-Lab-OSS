@@ -1,5 +1,7 @@
 """Bounded direct-child runner for explicitly trusted executables, not a sandbox."""
 import os
+import hashlib
+import signal
 import subprocess
 import threading
 import time
@@ -16,8 +18,16 @@ class TrustedRunner:
             raise ValueError("Invalid executable or workspace")
         if os.name=="nt" and self._exe.suffix.lower()!=".exe":
             raise ValueError("Native executable required")
+        self._digest=self._fingerprint()
         self._cancel=threading.Event()
         self._lock=threading.Lock()
+
+    def _fingerprint(self):
+        digest=hashlib.sha256()
+        with self._exe.open("rb") as f:
+            for chunk in iter(lambda:f.read(1024*1024),b""):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     def cancel(self):
         self._cancel.set()
@@ -39,9 +49,11 @@ class TrustedRunner:
     def _execute(self,config,payload):
         if self._cancel.is_set():
             raise RuntimeError("Runner cancelled")
+        if self._fingerprint()!=self._digest:
+            raise RuntimeError("Executable changed since approval")
         env={k:os.environ[k] for k in ("SYSTEMROOT","WINDIR") if k in os.environ and os.name=="nt"}
         deadline=time.monotonic()+config.timeout
-        proc=subprocess.Popen([str(self._exe)],cwd=self._cwd,env=env,shell=False,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL)
+        proc=subprocess.Popen([str(self._exe)],cwd=self._cwd,env=env,shell=False,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,start_new_session=(os.name=="posix"))
         output=bytearray()
         failed=threading.Event()
         def write():
@@ -74,7 +86,12 @@ class TrustedRunner:
                 raise RuntimeError("CLI interrupted")
             return proc.returncode,bytes(output)
         finally:
-            if proc.poll() is None:
+            if os.name=="posix":
+                try:
+                    os.killpg(proc.pid,signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            elif proc.poll() is None:
                 proc.kill()
             proc.wait(timeout=5)
             for t in threads:
