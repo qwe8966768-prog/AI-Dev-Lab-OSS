@@ -12,7 +12,8 @@ def exchange(stdin,stdout,payload,*,alive,terminate,timeout=10,limit=65536,cance
     def write():
         try:
             with stdin:
-                stdin.write(payload)
+                if stdin.write(payload)!=len(payload):
+                    raise RuntimeError("Short pipe write")
                 stdin.flush()
         except Exception:
             failed.set()
@@ -40,6 +41,8 @@ def exchange(stdin,stdout,payload,*,alive,terminate,timeout=10,limit=65536,cance
             if failed.is_set() or (cancel is not None and cancel.is_set()) or time.monotonic()>=deadline:
                 raise RuntimeError("Exchange failed, cancelled or timed out")
             if not alive() and not any(t.is_alive() for t in threads):
+                if failed.is_set() or (cancel is not None and cancel.is_set()) or time.monotonic()>=deadline:
+                    raise RuntimeError("Exchange failed, cancelled or timed out")
                 return bytes(output)
             time.sleep(.01)
     finally:

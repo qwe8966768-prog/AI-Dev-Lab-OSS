@@ -16,9 +16,9 @@ class DispatchAcceptanceTests(unittest.TestCase):
         self.q.put(QuotaObservation("a",100,90))
         self.d=DispatchStore(self.q)
         self.a=DispatchAcceptance(self.d)
-        self.token=self.d.claim("task","a",now=101,authorized=True)
         self.goal=DevelopmentGoal("g","Goal",(AcceptanceCriterion("c","Check"),))
         self.e=(Evidence("c",True,"test log"),)
+        self.token=self.d.claim("task","a",now=101,authorized=True,goal=self.goal)
     def approve(self,**kwargs):
         return self.a.approve("task",self.goal,self.e,**kwargs)
     def test_running_denied(self):
@@ -39,3 +39,20 @@ class DispatchAcceptanceTests(unittest.TestCase):
         self.approve(operator_confirmed=True)
         with self.assertRaises(ValueError):
             self.a.approve("task",self.goal,(Evidence("c",True,"other"),),operator_confirmed=True)
+
+    def test_wrong_goal(self):
+        self.d.finish("task",self.token,outcome="done")
+        wrong=DevelopmentGoal("g","Different objective",self.goal.criteria)
+        with self.assertRaises(ValueError):
+            self.a.approve("task",wrong,self.e,operator_confirmed=True)
+    def test_unbound_denied(self):
+        self.d.finish("task",self.token,outcome="done")
+        token=self.d.claim("other","a",now=101,authorized=True)
+        self.d.finish("other",token,outcome="done")
+        with self.assertRaises(ValueError):
+            self.a.approve("other",self.goal,self.e,operator_confirmed=True)
+    def test_retry_binding(self):
+        self.d.finish("task",self.token,outcome="paused")
+        with self.assertRaises(ValueError):
+            self.d.claim("task","a",now=101,authorized=True)
+        self.assertTrue(self.d.claim("task","a",now=101,authorized=True,goal=self.goal))

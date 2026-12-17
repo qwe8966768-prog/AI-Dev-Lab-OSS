@@ -8,8 +8,8 @@ class DispatchRunner:
             raise ValueError("Invalid dispatch binding")
         self._store=store
         self._runner=runner
-    def run(self,task,config,payload,*,now,authorized=False):
-        token=self._store.claim(task,self._runner.account_id,now=now,authorized=authorized)
+    def run(self,task,config,payload,*,now,authorized=False,goal=None):
+        token=self._store.claim(task,self._runner.account_id,now=now,authorized=authorized,goal=goal)
         if token is None:
             return None
         try:

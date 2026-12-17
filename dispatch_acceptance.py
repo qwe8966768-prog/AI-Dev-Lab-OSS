@@ -4,6 +4,7 @@ import hashlib
 import json
 from dispatch_store import DispatchStore
 from workflow_acceptance import accepted
+from goal_digest import goal_digest
 from provider_registry import _identifier
 
 class DispatchAcceptance:
@@ -19,13 +20,16 @@ class DispatchAcceptance:
             raise ValueError("Acceptance not established")
         def digest(value):
             return hashlib.sha256(json.dumps(value,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")).hexdigest()
-        g=digest([goal.goal_id,goal.objective,goal.max_rounds,[(c.criterion_id,c.description) for c in goal.criteria]])
+        g=goal_digest(goal)
         e=digest(sorted((v.criterion_id,v.passed,v.reference) for v in evidence))
         with closing(self._store._quota._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             row=db.execute("SELECT token,state FROM dispatch WHERE task=?",(task,)).fetchone()
             if row is None or row[1]!="done":
                 raise ValueError("Transport not completed")
+            binding=db.execute("SELECT digest FROM dispatch_goal WHERE task=?",(task,)).fetchone()
+            if binding!=(g,):
+                raise ValueError("Missing or mismatched original goal")
             previous=db.execute("SELECT token,goal_digest,evidence_digest FROM dispatch_acceptance WHERE task=?",(task,)).fetchone()
             if previous is not None:
                 if previous!=(row[0],g,e):
@@ -36,4 +40,4 @@ class DispatchAcceptance:
     def is_accepted(self,task):
         _identifier(task)
         with closing(self._store._quota._connect()) as db:
-            return db.execute("SELECT 1 FROM dispatch_acceptance a JOIN dispatch d ON a.task=d.task AND a.token=d.token WHERE a.task=? AND d.state='done'",(task,)).fetchone() is not None
+            return db.execute("SELECT 1 FROM dispatch_acceptance a JOIN dispatch d ON a.task=d.task AND a.token=d.token JOIN dispatch_goal g ON g.task=a.task AND g.digest=a.goal_digest WHERE a.task=? AND d.state='done'",(task,)).fetchone() is not None

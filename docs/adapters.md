@@ -47,3 +47,5 @@ Batch W: DispatchRunner bridges durable quota-aware reservation and ProfileRunne
 RC1: metadata-only dispatch status lookup and spawned-process regression tests for competing tasks on one account, competing accounts on one task, and abrupt exit after committed claim. These tests cover the dispatch database only, not cross-database atomicity or remote execution. CI pending.
 
 RC2: separate operator-attested acceptance record linked to completed dispatch token, with goal/evidence digests and conflict rejection. Transport completion alone is not acceptance. Goal and evidence are supplied by the operator, not pre-bound to the dispatch; hashes are not proof of test execution. No automatic workflow completion or real CLI integration.
+
+RC3: optional goal binding at initial dispatch claim, mandatory matching binding for acceptance, immutable across retries. Legacy unbound dispatches cannot be retroactively accepted. DispatchRunner forwards goal. Pipe exchange checks short writes and rechecks failure/cancellation/deadline after worker completion. No actual CLI launch or authenticated evidence. CI pending.

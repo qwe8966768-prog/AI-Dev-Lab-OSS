@@ -1,6 +1,7 @@
 """Local durable dispatch reservations, not a live AI executor."""
 from contextlib import closing
 from uuid import uuid4
+from goal_digest import goal_digest
 from quota_store import QuotaStore
 from quota_observation import QuotaObservation,quota_state
 from provider_registry import _identifier
@@ -13,11 +14,13 @@ class DispatchStore:
         with closing(quota._connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS dispatch(task TEXT PRIMARY KEY, account TEXT NOT NULL, token TEXT NOT NULL UNIQUE, state TEXT NOT NULL CHECK(state IN ('running','done','paused','uncertain')))")
             db.execute("CREATE UNIQUE INDEX IF NOT EXISTS dispatch_busy ON dispatch(account) WHERE state IN ('running','uncertain')")
-    def claim(self,task,account,*,now,authorized=False,minimum=10,max_age=300):
+            db.execute("CREATE TABLE IF NOT EXISTS dispatch_goal(task TEXT PRIMARY KEY, digest TEXT NOT NULL)")
+    def claim(self,task,account,*,now,authorized=False,minimum=10,max_age=300,goal=None):
         _identifier(task)
         _identifier(account)
         if authorized is not True:
             raise ValueError("Explicit authorization required")
+        digest=goal_digest(goal) if goal is not None else None
         with closing(self._quota._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             row=db.execute("SELECT observed,remaining,reset FROM quota WHERE account=?",(account,)).fetchone()
@@ -28,6 +31,13 @@ class DispatchStore:
                 return None
             if db.execute("SELECT 1 FROM dispatch WHERE account=? AND state IN ('running','uncertain')",(account,)).fetchone():
                 return None
+            binding=db.execute("SELECT digest FROM dispatch_goal WHERE task=?",(task,)).fetchone()
+            if binding is not None and binding[0]!=digest:
+                raise ValueError("Goal binding mismatch")
+            if binding is None and digest is not None:
+                if old is not None:
+                    raise ValueError("Cannot bind existing unbound task")
+                db.execute("INSERT INTO dispatch_goal VALUES(?,?)",(task,digest))
             token=uuid4().hex
             db.execute("INSERT INTO dispatch VALUES(?,?,?,'running') ON CONFLICT(task) DO UPDATE SET account=excluded.account,token=excluded.token,state='running'",(task,account,token))
             return token
