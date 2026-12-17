@@ -65,3 +65,13 @@ class UnifiedDispatchTests(unittest.TestCase):
         self.router([Response("draft")]).dispatch("developer",self.req)
         row,=self.b.outcomes()
         self.assertEqual(row[1:],("local","succeeded",None,None,50))
+
+    def test_settlement_failure_not_retried(self):
+        import sqlite3
+        from contextlib import closing
+        from provider import ProviderError
+        with closing(sqlite3.connect(self.b.path)) as db, db:
+            db.execute("CREATE TABLE outcomes (bad INTEGER)")
+        with self.assertRaises(ProviderError):
+            self.router([Response("draft",10,20)]).dispatch("developer",self.req)
+        self.assertEqual(len(self.b.unresolved()),1)

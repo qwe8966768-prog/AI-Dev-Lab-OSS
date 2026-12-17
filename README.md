@@ -1,6 +1,6 @@
 # AI-Dev-Lab OSS
 
-A local Git handoff and offline AI collaboration toolkit (v0.4 RC1 development preview; release validation pending). It helps developers transfer project status between sessions and tools without sending source files to a service.
+A local Git handoff and offline AI collaboration toolkit (v0.4 RC8 development preview; release validation pending). It helps developers transfer project status between sessions and tools without sending source files to a service.
 
 ## Quick start
 
@@ -69,6 +69,6 @@ See [provider collaboration](docs/provider-collaboration.md) for the offline ada
 
 V0.3 提供離線角色協作、任務佇列整合、選擇性成果保存及人工中斷重整。尚未提供真實 AI API、自動執行程式或斷點續跑。
 
-## V0.4 RC1
+## V0.4 RC8
 
-See [output budgets and usage](docs/output-budget.md). Optional global and provider output caps, explicit budget requeue, and historical usage reports are available. No real account quota, automatic stage resume, durable budget enforcement or real API adapters. Validation pending.
+See [output budgets and usage](docs/output-budget.md). Optional global and provider output caps, explicit budget requeue, and historical usage reports are available. UnifiedBudget provides opt-in persistent output reservations and atomic settlement/outcome records; unified_report provides historical rate estimates. No real account quota, automatic stage resume or real API adapters. Windows and Linux RC7 CI passed; macOS and RC8 validation pending.

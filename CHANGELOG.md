@@ -1,10 +1,11 @@
 # Changelog
 
-## 0.4.0 (RC1 candidate; validation pending)
+## 0.4.0 (RC8 candidate; validation pending)
 
 - Global and per-provider output reservations, usage estimates, guarded requeue and optional SQLite usage history.
 - Isolate decimal calculations from caller arithmetic context.
-- No automatic stage resume or crash-safe billing; release validation pending.
+- Unified SQLite global/provider reservations, atomic outcome journal, historical rate snapshots and aggregate estimates.
+- No automatic stage resume or crash-safe remote billing; release validation pending.
 
 
 ## 0.3.0 (RC1 candidate; validation pending)
