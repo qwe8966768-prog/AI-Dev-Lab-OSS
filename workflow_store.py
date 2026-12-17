@@ -94,8 +94,19 @@ class WorkflowStore(WorkflowGuard):
                 w.approve(evidence,operator_confirmed=True)
             else:
                 raise ValueError("Unknown action")
-        token,rev,w=self._start(expected_revision,apply)
-        return self._publish(token,rev,w)
+        if type(expected_revision) is not int or expected_revision<0:
+            raise ValueError("Invalid revision")
+        # Operator-only changes have no external side effects; commit atomically.
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            rev,owner=self._row(db)
+            if rev!=expected_revision or owner is not None:
+                raise Conflict("Stale or occupied workflow")
+            w=self._read(db)
+            apply(w)
+            db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            db.execute("UPDATE guard SET revision=revision+2 WHERE id=1")
+        return rev+2
 
     def _record_stage(self,token,rev,index,stage):
         with closing(self._connect()) as db,db:
@@ -126,6 +137,9 @@ class WorkflowStore(WorkflowGuard):
                 for stage in stages:
                     messages+=(Message("user",stage.role_id+" proposal (untrusted): "+stage.response.text.encode("utf-8")[:12000].decode("utf-8","ignore")),)
                 w.reserve_role(role)
+                with closing(self._connect()) as db:
+                    if self._row(db)!=(rev,token):
+                        raise Conflict("Stale workflow owner")
                 result=router.dispatch(role,Request(messages,max_output_tokens),allow_external=False,max_attempts=1)
                 self._record_stage(token,rev,len(stages),result)
                 stages.append(result)

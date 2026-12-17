@@ -54,7 +54,23 @@ def decode(raw):
     except (KeyError,TypeError,AttributeError,RecursionError) as exc:
         raise ValueError('Invalid snapshot') from None
 
+def _keys(value,keys):
+    if not isinstance(value,dict) or set(value)!=set(keys.split()):
+        raise ValueError("Invalid snapshot fields")
+
+def _array(value):
+    if not isinstance(value,list):
+        raise ValueError("Invalid snapshot array")
+
 def _restore(d):
+    _keys(d,"version plan state active completed attempts reason evidence")
+    _keys(d["plan"],"goal tasks")
+    _keys(d["plan"]["goal"],"goal_id objective criteria max_rounds")
+    for value in (d["plan"]["goal"]["criteria"],d["plan"]["tasks"],d["evidence"]):
+        _array(value)
+    for t in d["plan"]["tasks"]:
+        _keys(t,"task_id description dependencies")
+        _array(t["dependencies"])
     if type(d["version"]) is not int or d["version"]!=1:
         raise ValueError("Unsupported snapshot")
     g=d["plan"]["goal"]
