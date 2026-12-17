@@ -3,6 +3,8 @@ from dataclasses import dataclass
 from provider import Message, Request, Response, complete, validate_text, ProviderUnavailable
 from output_budget import OutputBudget, BudgetExceeded
 from usage_ledger import UsageLedger
+from unified_budget import UnifiedBudget
+from unified_dispatch import complete_unified
 from provider_registry import ProviderRegistry, _identifier, _capabilities
 
 
@@ -42,7 +44,7 @@ class RouteResult:
 class RoleRouter:
     """Single-threaded routing with explicit role and call-level external consent."""
 
-    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None, provider_budgets=None):
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None, provider_budgets=None, unified_budget=None):
         if not isinstance(registry, ProviderRegistry):
             raise ValueError("Invalid registry")
         if budget is not None and not isinstance(budget, OutputBudget):
@@ -58,6 +60,9 @@ class RoleRouter:
                 raise ValueError("Invalid provider budget")
         if len({id(x) for x in self._provider_budgets.values()}) != len(self._provider_budgets):
             raise ValueError("Provider budgets must be independent")
+        if unified_budget is not None and (not isinstance(unified_budget, UnifiedBudget) or budget is not None or self._provider_budgets):
+            raise ValueError('Invalid or mixed unified budget')
+        self._unified = unified_budget
         self._usage = usage
         self._budget = budget
         self._registry = registry
@@ -99,7 +104,10 @@ class RoleRouter:
                     raise BudgetExceeded("Insufficient provider budget")
                 continue
             try:
-                response = complete(adapter, prepared, budget=self._budget, provider_budget=individual)
+                if self._unified is not None:
+                    response = complete_unified(adapter, prepared, self._unified, spec.provider_id)
+                else:
+                    response = complete(adapter, prepared, budget=self._budget, provider_budget=individual)
             except BudgetExceeded:
                 raise
             except ProviderUnavailable:
