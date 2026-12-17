@@ -1,8 +1,8 @@
 # V0.4 budget preview
 
-OutputBudget is an in-memory single-threaded ledger for requested output tokens. Reserve before dispatch; settle with reported usage or conservatively charge the reservation if unknown. Overages are recorded and prevent further reservations. This is not a provider quota, input-token budget, cost estimator or persistent accounting system. Integration with dispatch is pending. Trusted callers must settle reservations explicitly.
+OutputBudget is an in-memory single-threaded ledger for requested output tokens. Reserve before dispatch; settle with reported usage or conservatively charge the reservation if unknown. Overages are recorded and prevent further reservations. This is not a provider quota, input-token budget, cost estimator or persistent accounting system. Dispatch integration is available as described below. Trusted callers must settle reservations explicitly.
 
-本版僅提供記憶體內的輸出 Token 預算保留及結算，未知用量按保留量計入，不代表真實帳號額度。尚未接入協作引擎。
+本版僅提供記憶體內的輸出 Token 預算保留及結算，未知用量按保留量計入，不代表真實帳號額度。已提供選擇性協作引擎整合。
 
 Dev.2: pass budget=OutputBudget(limit) to RoleRouter or provider.complete. Each attempted adapter call reserves its requested output cap. Known usage settles actual reported output; unknown or ambiguous failures charge the full reservation. ProviderUnavailable releases the reservation only under the trusted adapter contract that no work was accepted. Reported overages are charged and rejected. Collaboration stops with budget_exceeded before the next unaffordable call. Existing callers without a budget remain unchanged. No persistence, concurrency safety or real account quota enforcement.
 
@@ -16,6 +16,6 @@ Dev.6: budget_recovery.requeue_budget_pause requires explicit authorization, suf
 
 Dev.7: RoleRouter accepts optional provider_budgets mapping provider IDs to independent OutputBudget instances. Unmapped providers have no individual cap. Global and individual reservations both settle for each accepted attempt; a failed reservation rolls back earlier reservations. Individual denial may skip to a local candidate within max_attempts; global denial stops routing. No external fallback. Single-threaded only; not a shared account quota or durable ledger.
 
-Dev.8: durable_usage is an explicit separate SQLite event store with caller-supplied stable event IDs and immutable per-event rate snapshots. Identical duplicate events are idempotent; conflicting duplicates fail. Historical estimates use stored rates, not current prices. No automatic router integration, crash-safe dispatch accounting, budget restoration, encryption or integrity audit yet. Store in a trusted private directory. Event IDs and provider IDs are retained, not prompt text.
+Dev.8: durable_usage is an explicit separate SQLite event store with caller-supplied stable event IDs and immutable per-event rate snapshots. Identical duplicate events are idempotent; conflicting duplicates fail. Historical estimates use stored rates, not current prices. Dev.9 adds optional router integration and structural integrity checks; crash-safe dispatch accounting, budget restoration and encryption remain unavailable. Store in a trusted private directory. Event IDs and provider IDs are retained, not prompt text.
 
 Dev.9: pass resource_report.DurableLedger(path,rates) as RoleRouter usage to persist observed outcomes automatically. Its inherited snapshot is session-only; report(path) reads historical aggregates and cost from a single read transaction after SQLite integrity_check. Reports contain provider IDs but no prompt text. Writes occur after dispatch; crashes or write failures can lose an event, and errors propagate without automatic retry. This is not crash-safe billing or durable budget enforcement. Rates are caller supplied.

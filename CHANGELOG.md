@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0 (RC1 candidate; validation pending)
+
+- Global and per-provider output reservations, usage estimates, guarded requeue and optional SQLite usage history.
+- Isolate decimal calculations from caller arithmetic context.
+- No automatic stage resume or crash-safe billing; release validation pending.
+
+
 ## 0.3.0 (RC1 candidate; validation pending)
 
 - Offline provider contract, registry, role routing and bounded collaboration.

@@ -1,6 +1,6 @@
 """Opt-in durable routing statistics and read-only aggregate report."""
 from contextlib import closing
-from decimal import Decimal, localcontext
+from decimal import Decimal, Context, localcontext
 from uuid import uuid4
 from usage_ledger import UsageLedger
 from cost_estimate import Rate, estimate
@@ -30,7 +30,7 @@ def report(path):
         db.execute("BEGIN")
         if db.execute("PRAGMA integrity_check").fetchall()!=[("ok",)]:
             raise ValueError("Database integrity check failed")
-        with localcontext() as ctx:
+        with localcontext(Context()) as ctx:
             ctx.prec=80
             for event_id,provider,status,i,o,ir,orr in db.execute("SELECT * FROM usage_events"):
                 ledger.record(provider,status,i,o)

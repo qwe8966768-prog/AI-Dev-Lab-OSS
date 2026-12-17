@@ -1,6 +1,6 @@
 """Offline USD estimates from caller-supplied fixed provider rates."""
 from dataclasses import dataclass
-from decimal import Decimal, localcontext
+from decimal import Decimal, Context, localcontext
 import re
 from usage_ledger import UsageLedger
 
@@ -29,8 +29,8 @@ def estimate(ledger, rates):
     total = Decimal(0)
     missing, unknown = [], []
     rows = ledger.snapshot()
-    with localcontext() as ctx:
-        ctx.prec = max(50, max((len(str(max(row.input_tokens,row.output_tokens))) for row in rows.values()), default=1)+30+len(str(len(rows))))
+    with localcontext(Context()) as ctx:
+        ctx.prec = max(50, max((len(Decimal(max(row.input_tokens,row.output_tokens)).as_tuple().digits) for row in rows.values()), default=1)+30+len(str(len(rows))))
         for key, row in rows.items():
             rate = rates.get(key)
             if row.unknown_input or row.unknown_output:

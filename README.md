@@ -1,6 +1,6 @@
 # AI-Dev-Lab OSS
 
-A local Git handoff and offline AI collaboration toolkit (v0.3 development preview; release validation pending). It helps developers transfer project status between sessions and tools without sending source files to a service.
+A local Git handoff and offline AI collaboration toolkit (v0.4 RC1 development preview; release validation pending). It helps developers transfer project status between sessions and tools without sending source files to a service.
 
 ## Quick start
 
@@ -27,7 +27,7 @@ Windows: run handoff.cmd from Command Prompt, optionally followed by a repositor
 - v0.2: Task checkpoints and recovery metadata.
 - v0.3: Provider-independent agent interfaces.
 
-The v0.2 and v0.3 features below are development previews. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+The v0.2 through v0.4 features below are development previews. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
 
 ## V0.2 development preview
 
@@ -68,3 +68,7 @@ RC3 採用完整暫存檔寫入後再以硬連結發布，不覆寫正式檔案�
 See [provider collaboration](docs/provider-collaboration.md) for the offline adapter, registry, role routing, queue integration, opt-in stage journal and manual interruption reconciliation. No real AI API adapters, automatic code execution, automatic resume or verified autonomous development are provided. Cross-platform release validation remains pending.
 
 V0.3 提供離線角色協作、任務佇列整合、選擇性成果保存及人工中斷重整。尚未提供真實 AI API、自動執行程式或斷點續跑。
+
+## V0.4 RC1
+
+See [output budgets and usage](docs/output-budget.md). Optional global and provider output caps, explicit budget requeue, and historical usage reports are available. No real account quota, automatic stage resume, durable budget enforcement or real API adapters. Validation pending.
