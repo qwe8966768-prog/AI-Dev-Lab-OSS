@@ -40,7 +40,7 @@ class WorkflowStore(WorkflowGuard):
         raise ValueError("Use run or change")
     def release(self,token,revision):
         raise ValueError("Use run or change")
-    def _start(self,expected_revision,operation):
+    def _start(self,expected_revision,operation,*,config=None):
         from uuid import uuid4
         if type(expected_revision) is not int or expected_revision<0:
             raise ValueError("Invalid revision")
@@ -53,6 +53,9 @@ class WorkflowStore(WorkflowGuard):
             w=self._read(db)
             operation(w)
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            if config is not None:
+                self._resume_table(db)
+                db.execute("INSERT INTO workflow_resume VALUES (?,?,0)",(rev+1,config))
             db.execute("UPDATE guard SET owner=?,revision=revision+1 WHERE id=1",(token,))
         return token,rev+1,w
     def _publish(self,token,rev,w):
@@ -105,12 +108,13 @@ class WorkflowStore(WorkflowGuard):
                 raise Conflict("Invalid stage sequence")
             db.execute("INSERT INTO workflow_stages VALUES (?,?,?)",(rev,index,json.dumps(asdict(stage),ensure_ascii=False)))
 
-    def run_roles(self,expected_revision,task_id,router,*,max_output_tokens=1024):
+    def run_roles(self,expected_revision,task_id,router,*,max_output_tokens=1024,config_id=None):
         """Commit each completed offline proposal before starting the next."""
         if not isinstance(router,RoleRouter):
             raise ValueError("Invalid router")
         Request((Message("user","Validate budget"),),max_output_tokens)
-        token,rev,w=self._start(expected_revision,lambda w:w.claim(task_id))
+        config=self._config(config_id,max_output_tokens)
+        token,rev,w=self._start(expected_revision,lambda w:w.claim(task_id),config=config)
         return self._continue_roles(token,rev,w,router,[],max_output_tokens)
 
     def _continue_roles(self,token,rev,w,router,stages,max_output_tokens):
@@ -135,7 +139,18 @@ class WorkflowStore(WorkflowGuard):
         w.block("manual")
         return self._publish(token,rev,w),tuple(stages)
 
-    def resume_roles(self,expected_revision,router,*,operator_confirmed=False,worker_stopped=False,allow_uncertain_repeat=False,max_output_tokens=1024):
+    @staticmethod
+    def _resume_table(db):
+        db.execute("CREATE TABLE IF NOT EXISTS workflow_resume (revision INTEGER PRIMARY KEY, config TEXT NOT NULL, resumes INTEGER NOT NULL)")
+
+    @staticmethod
+    def _config(config_id,max_output_tokens):
+        from provider import validate_text
+        if config_id is not None:
+            validate_text(config_id,"Configuration identifier",256)
+        return json.dumps([config_id,max_output_tokens],ensure_ascii=False)
+
+    def resume_roles(self,expected_revision,router,*,operator_confirmed=False,worker_stopped=False,allow_uncertain_repeat=False,max_output_tokens=1024,config_id=None):
         """Resume latest interrupted multi-role claim, never replay committed stages."""
         if operator_confirmed is not True or worker_stopped is not True or allow_uncertain_repeat is not True:
             raise ValueError("Explicit recovery and uncertain-repeat authorization required")
@@ -147,13 +162,28 @@ class WorkflowStore(WorkflowGuard):
         with closing(self._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             rev,owner=self._row(db)
-            if rev!=expected_revision or owner is None:
-                raise Conflict("Expected latest occupied claim")
+            if rev!=expected_revision:
+                raise Conflict("Expected latest claim")
             w=self._read(db)
-            if w.state!="blocked" or w.reason!="interrupted":
-                raise ValueError("Expected interrupted claim")
+            if w.state!="blocked" or not ((owner is not None and w.reason=="interrupted") or (owner is None and w.reason=="budget")):
+                raise ValueError("Expected interrupted or budget-paused claim")
+            source=rev if owner is not None else rev-1
+            self._resume_table(db)
+            row=db.execute("SELECT config,resumes FROM workflow_resume WHERE revision=?",(source,)).fetchone()
+            config=self._config(config_id,max_output_tokens)
+            if row is None:
+                # Legacy interrupted claims: explicit consent, default settings only.
+                if owner is None or config_id is not None or max_output_tokens!=1024:
+                    raise ValueError("Missing configuration record")
+                count=0
+            else:
+                if row[0]!=config or type(row[1]) is not int or row[1]<0:
+                    raise ValueError("Configuration mismatch or invalid resume count")
+                count=row[1]
+            if count>=w.plan.goal.max_rounds:
+                raise ValueError("Resume limit reached")
             # Only claims with committed multi-role stages qualify.
-            saved=self._read_stages(db,rev)
+            saved=self._read_stages(db,source)
             if not saved:
                 raise ValueError("No committed stages; manual recovery required")
             stages=[RouteResult(s["role_id"],s["provider_id"],Response(**s["response"])) for s in saved]
@@ -161,7 +191,8 @@ class WorkflowStore(WorkflowGuard):
             w._reason=None
             w._roles={s.role_id for s in stages}
             new_rev=rev+1
-            db.execute("INSERT INTO workflow_stages SELECT ?,stage,payload FROM workflow_stages WHERE revision=?",(new_rev,rev))
+            db.execute("INSERT INTO workflow_stages SELECT ?,stage,payload FROM workflow_stages WHERE revision=?",(new_rev,source))
+            db.execute("INSERT INTO workflow_resume VALUES (?,?,?)",(new_rev,config,count+1))
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
             db.execute("UPDATE guard SET owner=?,revision=? WHERE id=1",(token,new_rev))
         return self._continue_roles(token,new_rev,w,router,stages,max_output_tokens)
