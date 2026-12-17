@@ -69,25 +69,36 @@ class Provider(Protocol):
         ...
 
 
-def complete(provider: Provider, request: Request, *, budget=None) -> Response:
+def complete(provider: Provider, request: Request, *, budget=None, provider_budget=None) -> Response:
     if not isinstance(request, Request):
         raise ValueError("Invalid request")
-    if budget is None:
+    budgets = tuple(x for x in (budget, provider_budget) if x is not None)
+    if any(not isinstance(x, OutputBudget) for x in budgets) or len({id(x) for x in budgets}) != len(budgets):
+        raise ValueError("Invalid or duplicate budget")
+    if not budgets:
         return _complete(provider, request)
-    if not isinstance(budget, OutputBudget):
-        raise ValueError("Invalid budget")
-    key = budget.reserve(request.max_output_tokens)
+    reservations = []
     try:
-        result = _complete(provider, request, usage_callback=lambda n: budget.settle(key, n))
+        for ledger in budgets:
+            reservations.append((ledger, ledger.reserve(request.max_output_tokens)))
+    except BaseException:
+        for ledger, key in reservations:
+            ledger.settle(key, 0)
+        raise
+    def settle(n=None):
+        for ledger, key in reservations:
+            ledger.settle(key, n)
+    try:
+        result = _complete(provider, request, usage_callback=settle)
     except _SettledOverage:
         raise InvalidResponse("Reported output exceeds requested budget") from None
     except ProviderUnavailable:
-        budget.settle(key, 0)
+        settle(0)
         raise
     except BaseException:
-        budget.settle(key)
+        settle()
         raise
-    budget.settle(key, result.output_tokens)
+    settle(result.output_tokens)
     return result
 
 

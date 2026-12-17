@@ -42,13 +42,22 @@ class RouteResult:
 class RoleRouter:
     """Single-threaded routing with explicit role and call-level external consent."""
 
-    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None):
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None, provider_budgets=None):
         if not isinstance(registry, ProviderRegistry):
             raise ValueError("Invalid registry")
         if budget is not None and not isinstance(budget, OutputBudget):
             raise ValueError("Invalid budget")
         if usage is not None and not isinstance(usage, UsageLedger):
             raise ValueError("Invalid usage ledger")
+        if provider_budgets is not None and not isinstance(provider_budgets, dict):
+            raise ValueError("Invalid provider budgets")
+        self._provider_budgets = dict(provider_budgets or {})
+        for key, ledger in self._provider_budgets.items():
+            _identifier(key)
+            if not isinstance(ledger, OutputBudget) or ledger is budget:
+                raise ValueError("Invalid provider budget")
+        if len({id(x) for x in self._provider_budgets.values()}) != len(self._provider_budgets):
+            raise ValueError("Provider budgets must be independent")
         self._usage = usage
         self._budget = budget
         self._registry = registry
@@ -77,11 +86,20 @@ class RoleRouter:
             allow_external=role.allow_external and allow_external)
         # Only explicitly unavailable adapters permit fallback. No retries
         # on ambiguous failures, invalid responses or external requests.
+        denied = False
         for index, (spec, adapter) in enumerate(candidates[:max_attempts]):
             if index and spec.external:
                 continue
+            if self._budget is not None and self._budget.snapshot().remaining < prepared.max_output_tokens:
+                raise BudgetExceeded("Insufficient global budget")
+            individual = self._provider_budgets.get(spec.provider_id)
+            if individual is not None and individual.snapshot().remaining < prepared.max_output_tokens:
+                denied = True
+                if spec.external:
+                    raise BudgetExceeded("Insufficient provider budget")
+                continue
             try:
-                response = complete(adapter, prepared, budget=self._budget)
+                response = complete(adapter, prepared, budget=self._budget, provider_budget=individual)
             except BudgetExceeded:
                 raise
             except ProviderUnavailable:
@@ -97,4 +115,6 @@ class RoleRouter:
                 if self._usage is not None:
                     self._usage.record(spec.provider_id, "succeeded", response.input_tokens, response.output_tokens)
                 return RouteResult(role_id, spec.provider_id, response)
+        if denied:
+            raise BudgetExceeded("Insufficient provider budget")
         raise ProviderUnavailable("No available eligible provider")
