@@ -20,9 +20,15 @@ def attached_process(job,process,thread):
     finally:
         try:
             if _winapi.WaitForSingleObject(process,0)!=0:
-                _winapi.TerminateProcess(process,1)
-                if _winapi.WaitForSingleObject(process,5000)!=0:
-                    raise RuntimeError("Process cleanup uncertain")
+                try:
+                    _winapi.TerminateProcess(process,1)
+                except PermissionError as exc:
+                    # Job termination can be asynchronous; accept only a signaled handle.
+                    if getattr(exc,"winerror",None)!=5 or _winapi.WaitForSingleObject(process,5000)!=0:
+                        raise
+                else:
+                    if _winapi.WaitForSingleObject(process,5000)!=0:
+                        raise RuntimeError("Process cleanup uncertain")
         finally:
             try:
                 _winapi.CloseHandle(thread)
