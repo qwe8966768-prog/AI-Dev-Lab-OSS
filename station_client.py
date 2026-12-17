@@ -35,6 +35,18 @@ class ClientSequence:
                 cur=db.execute("DELETE FROM client_owner WHERE id=? AND token=?",(self.station,token))
                 if cur.rowcount!=1:
                     raise RuntimeError("Client ownership lost")
+    def ownership(self):
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db:
+            row=db.execute("SELECT token FROM client_owner WHERE id=?",(self.station,)).fetchone()
+            return row[0] if row else None
+    def recover(self,token,*,authorized=False,worker_stopped=False):
+        if authorized is not True or worker_stopped is not True or not isinstance(token,str):
+            raise ValueError("Explicit recovery required")
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            cur=db.execute("DELETE FROM client_owner WHERE id=? AND token=?",(self.station,token))
+            if cur.rowcount!=1:
+                raise RuntimeError("Stale recovery")
     def next(self):
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db,db:
             db.execute("BEGIN IMMEDIATE")
