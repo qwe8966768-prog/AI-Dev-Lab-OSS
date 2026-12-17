@@ -55,3 +55,28 @@ class StationQueue:
         _identifier(task)
         with closing(self._store._connect()) as db:
             return db.execute("SELECT state,station FROM station_tasks WHERE id=?",(task,)).fetchone()
+
+    def mark_stale(self,*,now,max_age=60,authorized=False):
+        availability(now,now,max_age)
+        if authorized is not True:
+            raise ValueError("Sweep not authorized")
+        with closing(self._store._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            cur=db.execute("UPDATE station_tasks SET state='uncertain' WHERE state='running' AND NOT EXISTS (SELECT 1 FROM stations s WHERE s.id=station_tasks.station AND s.seen BETWEEN ? AND ?)",(now-max_age,now))
+            return cur.rowcount
+    def recover(self,task,station,token,*,worker_stopped=False,allow_repeat=False,authorized=False):
+        _identifier(task)
+        _identifier(station)
+        if authorized is not True or worker_stopped is not True or allow_repeat is not True or not isinstance(token,str):
+            raise ValueError("Explicit recovery required")
+        with closing(self._store._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            cur=db.execute("UPDATE station_tasks SET state='pending',station=NULL,token=NULL WHERE id=? AND station=? AND token=? AND state='uncertain'",(task,station,token))
+            if cur.rowcount!=1:
+                raise ValueError("Stale recovery")
+    def report(self):
+        with closing(self._store._connect()) as db,db:
+            db.execute("BEGIN")
+            counts=dict(db.execute("SELECT state,COUNT(*) FROM station_tasks GROUP BY state"))
+            stations=db.execute("SELECT s.id,s.slots,s.seen,COUNT(t.id) FROM stations s LEFT JOIN station_tasks t ON t.station=s.id AND t.state IN ('running','uncertain') GROUP BY s.id,s.slots,s.seen ORDER BY s.id").fetchall()
+            return {"tasks":{k:counts.get(k,0) for k in ("pending","running","done","uncertain")},"stations":[{"id":i,"slots":n,"seen":seen,"reserved":used} for i,n,seen,used in stations]}
