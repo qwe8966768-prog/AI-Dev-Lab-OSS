@@ -40,6 +40,11 @@ class DispatchStore:
             cur=db.execute("UPDATE dispatch SET state=? WHERE task=? AND token=? AND state='running'",(outcome,task,token))
             if cur.rowcount!=1:
                 raise RuntimeError("Stale dispatch claim")
+    def status(self,task):
+        _identifier(task)
+        with closing(self._quota._connect()) as db:
+            row=db.execute("SELECT account,state FROM dispatch WHERE task=?",(task,)).fetchone()
+        return row
     def recover(self,task,token,*,worker_stopped=False,allow_repeat=False):
         _identifier(task)
         if worker_stopped is not True or allow_repeat is not True:
