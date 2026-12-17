@@ -15,8 +15,11 @@ class DisplayRow:
 class DemoSnapshot:
     tasks: tuple=(DisplayRow("DEMO-001","等待中","示範開發任務"),)
     stations: tuple=(DisplayRow("DEMO-PC","離線","示範工作站"),)
+    collaboration: tuple=(DisplayRow("架構師","未啟動","示範角色"),DisplayRow("開發工程師","未啟動","示範角色"),DisplayRow("獨立審查員","未啟動","示範角色"))
+    accounts: tuple=(DisplayRow("DEMO-ACCOUNT","未連接","額度未知"),)
+    history: tuple=()
     def __post_init__(self):
-        for rows in (self.tasks,self.stations):
+        for rows in (self.tasks,self.stations,self.collaboration,self.accounts,self.history):
             if type(rows) is not tuple or len(rows)>1000 or any(type(r) is not DisplayRow for r in rows):
                 raise ValueError("Invalid snapshot")
     def rows(self,section):
@@ -28,4 +31,4 @@ class DemoSnapshot:
             return self.tasks
         if section=="stations":
             return self.stations
-        return ()
+        return {"collaboration":self.collaboration,"accounts":self.accounts,"history":self.history}[section]
