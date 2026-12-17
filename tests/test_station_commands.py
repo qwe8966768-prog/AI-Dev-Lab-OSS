@@ -56,3 +56,26 @@ class CommandTests(unittest.TestCase):
                 self.send("a",2,"claim")
         self.assertEqual(self.q.status("task"),("pending",None))
         self.assertIsNotNone(self.send("a",2,"claim")["claim"])
+    def test_signed_response(self):
+        from station_response import verify_response
+        key=self.keys["a"]
+        body,mac=self.c.execute_signed("a",1,"heartbeat",b"{}",sign(key,"a",1,"heartbeat",b"{}"))
+        self.assertTrue(verify_response(key,"a",1,"heartbeat",b"{}",body,mac))
+        self.assertEqual(json.loads(body),{"ok":True})
+    def test_persistent_revocation(self):
+        self.send("a",1,"heartbeat")
+        self.c.revoke("a",authorized=True)
+        self.c=StationCommands(self.s,self.keys.get,lambda:101)
+        self.keys["a"]=b"c"*32
+        with self.assertRaises(ValueError):
+            self.send("a",2,"claim")
+        self.send("b",1,"heartbeat")
+        self.assertIsNotNone(self.send("b",2,"claim")["claim"])
+    def test_signing_failure_rolls_back(self):
+        from unittest.mock import patch
+        self.send("a",1,"heartbeat")
+        with patch("station_commands.response_mac",side_effect=RuntimeError("failure")):
+            with self.assertRaises(RuntimeError):
+                self.c.execute_signed("a",2,"claim",b"{}",sign(self.keys["a"],"a",2,"claim",b"{}"))
+        self.assertEqual(self.q.status("task"),("pending",None))
+        self.assertIsNotNone(self.send("a",2,"claim")["claim"])

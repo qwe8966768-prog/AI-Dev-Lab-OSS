@@ -3,6 +3,7 @@ import json
 from contextlib import closing
 from station_auth import StationAuthenticator
 from station_queue import StationQueue
+from station_response import encode_response,response_mac
 
 def unique(pairs):
     result={}
@@ -21,9 +22,15 @@ class StationCommands:
         self._store=store
         self._clock=clock
     def execute(self,station,sequence,action,payload,signature):
+        return self._transaction(station,sequence,action,payload,signature,signed=False)
+    def execute_signed(self,station,sequence,action,payload,signature):
+        return self._transaction(station,sequence,action,payload,signature,signed=True)
+    def revoke(self,station,*,authorized=False):
+        self._auth.revoke(station,authorized=authorized)
+    def _transaction(self,station,sequence,action,payload,signature,*,signed):
         with closing(self._store._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
-            self._auth._consume(db,station,sequence,action,payload,signature)
+            key=self._auth._consume(db,station,sequence,action,payload,signature)
             db.execute("SAVEPOINT command")
             try:
                 result=self._execute(db,station,action,payload)
@@ -33,6 +40,9 @@ class StationCommands:
                 result=None
             else:
                 db.execute("RELEASE command")
+                if signed:
+                    body=encode_response(result)
+                    result=(body,response_mac(key,station,sequence,action,payload,body))
         if result is None:
             raise ValueError("Command rejected")
         return result
