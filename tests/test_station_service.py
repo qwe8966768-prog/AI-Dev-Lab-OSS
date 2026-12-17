@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 from workstation_store import WorkstationStore
 from station_commands import StationCommands
-from station_service import serve
+from station_service import serve,ServiceMetrics
 
 class ServiceTests(unittest.TestCase):
     def test_disabled(self):
@@ -26,6 +26,7 @@ class ServiceTests(unittest.TestCase):
             context=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             listener.bind(("127.0.0.1",0))
             listener.listen()
+            metrics=ServiceMetrics()
             stop=threading.Event()
             entered=threading.Event()
             release=threading.Event()
@@ -33,7 +34,7 @@ class ServiceTests(unittest.TestCase):
                 entered.set()
                 release.wait(5)
             with patch("station_service.handle_connection",side_effect=handler) as mock:
-                thread=threading.Thread(target=serve,args=(listener,context,commands,stop),kwargs=dict(workers=1,enabled=True))
+                thread=threading.Thread(target=serve,args=(listener,context,commands,stop),kwargs=dict(workers=1,enabled=True,metrics=metrics))
                 thread.start()
                 try:
                     with socket.create_connection(listener.getsockname(),timeout=3):
@@ -46,3 +47,4 @@ class ServiceTests(unittest.TestCase):
                     thread.join(5)
                 self.assertFalse(thread.is_alive())
                 self.assertEqual(mock.call_count,1)
+                self.assertEqual(metrics.snapshot(),dict(accepted=1,completed=1,failed=0,rejected=1))

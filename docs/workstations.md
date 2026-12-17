@@ -35,3 +35,5 @@ RC12: cooperating clients sharing the same local sequence database and station I
 RC13: explicit local owner recovery requires exact observed token, operator authorization and worker-stopped attestation. Spawned process abrupt exit test verifies persistent lock and stale-token rejection. Recovery does not prove remote command outcome or stop a live worker; reconcile with central status before further mutations. CI pending.
 
 RC14: revocation atomically quarantines running reservations as uncertain, preserves completed tasks, and blocks direct local claims by revoked stations. Recovery still requires explicit stopped-worker and repeat authorization. Revocation cannot terminate a remote process. CI pending.
+
+RC15: sanitized in-memory service counters and spawned two-process client ownership competition. No raw payloads, keys or exception text recorded. Metrics are not durable and do not prove remote task completion. CI pending.
