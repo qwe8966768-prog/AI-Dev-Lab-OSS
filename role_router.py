@@ -1,6 +1,7 @@
 """Role-based provider routing; never executes generated instructions."""
 from dataclasses import dataclass
 from provider import Message, Request, Response, complete, validate_text, ProviderUnavailable
+from output_budget import OutputBudget
 from provider_registry import ProviderRegistry, _identifier, _capabilities
 
 
@@ -40,9 +41,12 @@ class RouteResult:
 class RoleRouter:
     """Single-threaded routing with explicit role and call-level external consent."""
 
-    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES):
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None):
         if not isinstance(registry, ProviderRegistry):
             raise ValueError("Invalid registry")
+        if budget is not None and not isinstance(budget, OutputBudget):
+            raise ValueError("Invalid budget")
+        self._budget = budget
         self._registry = registry
         self._roles = {}
         for role in roles:
@@ -73,7 +77,7 @@ class RoleRouter:
             if index and spec.external:
                 continue
             try:
-                return RouteResult(role_id, spec.provider_id, complete(adapter, prepared))
+                return RouteResult(role_id, spec.provider_id, complete(adapter, prepared, budget=self._budget))
             except ProviderUnavailable:
                 if spec.external or max_attempts == 1:
                     raise ProviderUnavailable("Provider unavailable") from None

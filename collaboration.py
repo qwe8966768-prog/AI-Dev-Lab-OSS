@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from provider import (Message, Request, Response, ProviderError,
                       ProviderUnavailable, InvalidResponse)
 from role_router import RoleRouter
+from output_budget import BudgetExceeded
 
 STAGES = ("developer", "reviewer", "tester")
 
@@ -45,6 +46,8 @@ def collaborate(router: RoleRouter, task: str, *, max_steps=3,
             request = Request(messages, max_output_tokens)
             routed = router.dispatch(role, request, allow_external=False, max_attempts=max_attempts)
             stages.append(StageResult(role, routed.provider_id, routed.response))
+        except BudgetExceeded:
+            return CollaborationResult("blocked", tuple(stages), role, "budget_exceeded")
         except ProviderUnavailable:
             return CollaborationResult("blocked", tuple(stages), role, "provider_unavailable")
         except InvalidResponse:

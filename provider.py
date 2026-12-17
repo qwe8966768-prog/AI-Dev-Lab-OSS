@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 from typing import Protocol
 from collections import deque
+from output_budget import OutputBudget
 
 
 class ProviderError(RuntimeError):
@@ -68,7 +69,33 @@ class Provider(Protocol):
         ...
 
 
-def complete(provider: Provider, request: Request) -> Response:
+def complete(provider: Provider, request: Request, *, budget=None) -> Response:
+    if not isinstance(request, Request):
+        raise ValueError("Invalid request")
+    if budget is None:
+        return _complete(provider, request)
+    if not isinstance(budget, OutputBudget):
+        raise ValueError("Invalid budget")
+    key = budget.reserve(request.max_output_tokens)
+    try:
+        result = _complete(provider, request, usage_callback=lambda n: budget.settle(key, n))
+    except _SettledOverage:
+        raise InvalidResponse("Reported output exceeds requested budget") from None
+    except ProviderUnavailable:
+        budget.settle(key, 0)
+        raise
+    except BaseException:
+        budget.settle(key)
+        raise
+    budget.settle(key, result.output_tokens)
+    return result
+
+
+class _SettledOverage(Exception):
+    pass
+
+
+def _complete(provider: Provider, request: Request, *, usage_callback=None) -> Response:
     if not isinstance(request, Request):
         raise ValueError("Invalid request")
     try:
@@ -86,6 +113,9 @@ def complete(provider: Provider, request: Request) -> Response:
     if not isinstance(result, Response):
         raise InvalidResponse("Expected a Response")
     if result.output_tokens is not None and result.output_tokens > request.max_output_tokens:
+        if usage_callback is not None:
+            usage_callback(result.output_tokens)
+            raise _SettledOverage()
         raise InvalidResponse("Reported output exceeds requested budget")
     return result
 
