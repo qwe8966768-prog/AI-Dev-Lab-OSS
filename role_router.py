@@ -4,6 +4,7 @@ from provider import Message, Request, Response, complete, validate_text, Provid
 from output_budget import OutputBudget, BudgetExceeded
 from usage_ledger import UsageLedger
 from unified_budget import UnifiedBudget
+from cost_estimate import Rate
 from unified_dispatch import complete_unified
 from provider_registry import ProviderRegistry, _identifier, _capabilities
 
@@ -44,7 +45,7 @@ class RouteResult:
 class RoleRouter:
     """Single-threaded routing with explicit role and call-level external consent."""
 
-    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None, provider_budgets=None, unified_budget=None):
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None, provider_budgets=None, unified_budget=None, unified_rates=None):
         if not isinstance(registry, ProviderRegistry):
             raise ValueError("Invalid registry")
         if budget is not None and not isinstance(budget, OutputBudget):
@@ -62,6 +63,13 @@ class RoleRouter:
             raise ValueError("Provider budgets must be independent")
         if unified_budget is not None and (not isinstance(unified_budget, UnifiedBudget) or budget is not None or self._provider_budgets):
             raise ValueError('Invalid or mixed unified budget')
+        if unified_rates is not None and (unified_budget is None or not isinstance(unified_rates,dict)):
+            raise ValueError('Invalid unified rates')
+        self._unified_rates = dict(unified_rates or {})
+        for key,rate in self._unified_rates.items():
+            _identifier(key)
+            if not isinstance(rate,Rate):
+                raise ValueError('Invalid rate')
         self._unified = unified_budget
         self._usage = usage
         self._budget = budget
@@ -105,7 +113,7 @@ class RoleRouter:
                 continue
             try:
                 if self._unified is not None:
-                    response = complete_unified(adapter, prepared, self._unified, spec.provider_id)
+                    response = complete_unified(adapter, prepared, self._unified, spec.provider_id, rate=self._unified_rates.get(spec.provider_id))
                 else:
                     response = complete(adapter, prepared, budget=self._budget, provider_budget=individual)
             except BudgetExceeded:

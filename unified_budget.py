@@ -6,6 +6,7 @@ from contextlib import closing
 from uuid import uuid4
 from output_budget import OutputBudget, BudgetExceeded
 from provider_registry import _identifier
+from cost_estimate import Rate
 
 class UnifiedBudget:
     @classmethod
@@ -73,7 +74,9 @@ class UnifiedBudget:
             db.execute("BEGIN")
             return self._remaining(db,provider)
 
-    def reserve(self,provider,amount):
+    def reserve(self,provider,amount,*,rate=None):
+        if rate is not None and not isinstance(rate,Rate):
+            raise ValueError('Invalid rate')
         if type(amount) is not int or not 1<=amount<=32768:
             raise ValueError("Invalid reservation")
         key=uuid4().hex
@@ -82,6 +85,9 @@ class UnifiedBudget:
             if min(self._remaining(db,provider))<amount:
                 raise BudgetExceeded("Insufficient unified budget")
             db.execute("INSERT INTO requests VALUES (?,?,?,NULL)",(key,provider,amount))
+            if rate is not None:
+                db.execute("CREATE TABLE IF NOT EXISTS request_rates (id TEXT PRIMARY KEY REFERENCES requests(id), input_rate TEXT NOT NULL, output_rate TEXT NOT NULL)")
+                db.execute("INSERT INTO request_rates VALUES (?,?,?)",(key,rate.input_per_million,rate.output_per_million))
         return key
 
     def settle(self,key,reported=None,*,status='manual',input_tokens=None):

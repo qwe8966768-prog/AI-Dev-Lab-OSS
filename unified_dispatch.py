@@ -2,10 +2,10 @@
 from provider import Request, _complete, _SettledOverage, InvalidResponse, ProviderUnavailable
 from unified_budget import UnifiedBudget
 
-def complete_unified(adapter,request,budget,provider_id):
+def complete_unified(adapter,request,budget,provider_id,*,rate=None):
     if not isinstance(request,Request) or not isinstance(budget,UnifiedBudget):
         raise ValueError("Invalid unified dispatch")
-    key=budget.reserve(provider_id,request.max_output_tokens)
+    key=budget.reserve(provider_id,request.max_output_tokens,rate=rate)
     # Capture overage without writing inside the adapter exception boundary.
     overage=[]
     try:
