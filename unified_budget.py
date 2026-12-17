@@ -84,13 +84,29 @@ class UnifiedBudget:
             db.execute("INSERT INTO requests VALUES (?,?,?,NULL)",(key,provider,amount))
         return key
 
-    def settle(self,key,reported=None):
+    def settle(self,key,reported=None,*,status='manual',input_tokens=None):
         if reported is not None and (type(reported) is not int or not 0<=reported<2**63):
             raise ValueError("Invalid usage")
+        if status not in ("manual","succeeded","unavailable","failed","overage"):
+            raise ValueError("Invalid outcome")
+        if input_tokens is not None and (type(input_tokens) is not int or not 0<=input_tokens<2**63):
+            raise ValueError("Invalid input usage")
+        if status=="unavailable" and (reported!=0 or input_tokens!=0):
+            raise ValueError("Invalid unavailable usage")
         with closing(self._connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            db.execute("CREATE TABLE IF NOT EXISTS outcomes (id TEXT PRIMARY KEY REFERENCES requests(id), status TEXT NOT NULL, input_tokens INTEGER, output_tokens INTEGER)")
             if db.execute("UPDATE requests SET charged=COALESCE(?,amount) WHERE id=? AND charged IS NULL",(reported,key)).rowcount!=1:
                 raise ValueError("Unknown or settled reservation")
+            db.execute("INSERT INTO outcomes VALUES (?,?,?,?)",(key,status,input_tokens,reported))
+
+    def outcomes(self):
+        with closing(self._connect()) as db, db:
+            db.execute("BEGIN")
+            exists=db.execute("SELECT 1 FROM sqlite_master WHERE type=\'table\' AND name=\'outcomes\'").fetchone()
+            if not exists:
+                return ()
+            return tuple(db.execute("SELECT r.id,r.provider,o.status,o.input_tokens,o.output_tokens,r.charged FROM outcomes o JOIN requests r ON r.id=o.id ORDER BY r.id"))
 
     def unresolved(self):
         with closing(self._connect()) as db:

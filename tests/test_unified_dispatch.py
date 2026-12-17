@@ -42,3 +42,26 @@ class UnifiedDispatchTests(unittest.TestCase):
     def test_mixed(self):
         with self.assertRaises(ValueError):
             RoleRouter(ProviderRegistry(),budget=OutputBudget(100),unified_budget=self.b)
+
+    def test_atomic_outcome(self):
+        self.router([Response("draft",10,20)]).dispatch("developer",self.req)
+        row,=self.b.outcomes()
+        self.assertEqual(row[1:],("local","succeeded",10,20,20))
+        with self.assertRaises(ValueError):
+            self.b.settle(row[0],0)
+        self.assertEqual(self.b.outcomes(),(row,))
+
+    def test_outcome_failure_rolls_back(self):
+        import sqlite3
+        from contextlib import closing
+        key=self.b.reserve("local",50)
+        with closing(sqlite3.connect(self.b.path)) as db, db:
+            db.execute("CREATE TABLE outcomes (bad INTEGER)")
+        with self.assertRaises(sqlite3.Error):
+            self.b.settle(key,10)
+        self.assertEqual(self.b.unresolved(),((key,"local",50),))
+
+    def test_unknown_outcome(self):
+        self.router([Response("draft")]).dispatch("developer",self.req)
+        row,=self.b.outcomes()
+        self.assertEqual(row[1:],("local","succeeded",None,None,50))

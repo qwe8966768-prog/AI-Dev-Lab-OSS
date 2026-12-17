@@ -6,20 +6,18 @@ def complete_unified(adapter,request,budget,provider_id):
     if not isinstance(request,Request) or not isinstance(budget,UnifiedBudget):
         raise ValueError("Invalid unified dispatch")
     key=budget.reserve(provider_id,request.max_output_tokens)
-    def settle(n=None):
-        budget.settle(key,n)
     # Capture overage without writing inside the adapter exception boundary.
     overage=[]
     try:
         result=_complete(adapter,request,usage_callback=overage.append)
     except _SettledOverage:
-        settle(overage[0])
+        budget.settle(key,overage[0],status='overage')
         raise InvalidResponse("Reported output exceeds requested budget") from None
     except ProviderUnavailable:
-        settle(0)
+        budget.settle(key,0,status='unavailable',input_tokens=0)
         raise
     except BaseException:
-        settle()
+        budget.settle(key,status='failed')
         raise
-    settle(result.output_tokens)
+    budget.settle(key,result.output_tokens,status='succeeded',input_tokens=result.input_tokens)
     return result
