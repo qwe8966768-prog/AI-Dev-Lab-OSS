@@ -39,6 +39,11 @@ class WindowsJob:
             error=ctypes.get_last_error()
             self.close()
             raise ctypes.WinError(error)
+    def attach_handle(self,process):
+        if not self._handle or not process:
+            raise ValueError("Invalid process handle")
+        if not self._k.AssignProcessToJobObject(self._handle,process):
+            raise ctypes.WinError(ctypes.get_last_error())
     def attach(self,pid):
         if not self._handle or type(pid) is not int or not 1<=pid<=0xffffffff or pid==os.getpid():
             raise ValueError("Invalid child PID or closed job")
@@ -46,8 +51,7 @@ class WindowsJob:
         if not process:
             raise ctypes.WinError(ctypes.get_last_error())
         try:
-            if not self._k.AssignProcessToJobObject(self._handle,process):
-                raise ctypes.WinError(ctypes.get_last_error())
+            self.attach_handle(process)
         finally:
             self._k.CloseHandle(process)
     def terminate(self):
