@@ -33,3 +33,5 @@ RC11: TLS integration extends to two distinct authenticated clients competing fo
 RC12: cooperating clients sharing the same local sequence database and station ID acquire a persistent SQLite owner before sequence allocation and hold it through response verification. Competing clients fail closed; ordinary exceptions release ownership. Abrupt process death leaves ownership occupied; no automatic expiry or recovery API yet. Independent databases, direct sequence calls and remote identities are not fenced. CI pending.
 
 RC13: explicit local owner recovery requires exact observed token, operator authorization and worker-stopped attestation. Spawned process abrupt exit test verifies persistent lock and stale-token rejection. Recovery does not prove remote command outcome or stop a live worker; reconcile with central status before further mutations. CI pending.
+
+RC14: revocation atomically quarantines running reservations as uncertain, preserves completed tasks, and blocks direct local claims by revoked stations. Recovery still requires explicit stopped-worker and repeat authorization. Revocation cannot terminate a remote process. CI pending.

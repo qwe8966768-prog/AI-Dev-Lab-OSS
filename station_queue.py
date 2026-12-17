@@ -31,6 +31,8 @@ class StationQueue:
         availability(now,now,max_age)
         if authorized is not True:
             raise ValueError("Claim not authorized")
+        if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='station_revoked'").fetchone() and db.execute("SELECT 1 FROM station_revoked WHERE id=?",(station,)).fetchone():
+            return None
         row=db.execute("SELECT capabilities,slots,seen FROM stations WHERE id=?",(station,)).fetchone()
         if row is None or row[2] is None or availability(row[2],now,max_age)!="online":
             return None

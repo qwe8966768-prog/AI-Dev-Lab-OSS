@@ -92,3 +92,21 @@ class CommandTests(unittest.TestCase):
         self.c.revoke("a",authorized=True)
         with self.assertRaises(ValueError):
             self.send("a",1,"status")
+    def test_revocation_quarantines_running(self):
+        self.send("a",1,"heartbeat")
+        task,token=self.send("a",2,"claim")["claim"]
+        self.c.revoke("a",authorized=True)
+        self.assertEqual(self.q.status(task),("uncertain","a"))
+        self.send("b",1,"heartbeat")
+        self.assertIsNone(self.send("b",2,"claim")["claim"])
+        with self.assertRaises(ValueError):
+            self.q.finish(task,"a",token,outcome="done",authorized=True)
+        self.q.recover(task,"a",token,worker_stopped=True,allow_repeat=True,authorized=True)
+        self.assertIsNone(self.q.claim("a",now=100,authorized=True))
+        self.assertEqual(self.send("b",3,"claim")["claim"][0],task)
+    def test_revocation_preserves_completed(self):
+        self.send("a",1,"heartbeat")
+        task,token=self.send("a",2,"claim")["claim"]
+        self.q.finish(task,"a",token,outcome="done",authorized=True)
+        self.c.revoke("a",authorized=True)
+        self.assertEqual(self.q.status(task),("done","a"))

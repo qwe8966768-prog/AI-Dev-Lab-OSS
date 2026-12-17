@@ -40,3 +40,5 @@ class StationAuthenticator:
             if not db.execute("SELECT 1 FROM stations WHERE id=?",(station,)).fetchone():
                 raise ValueError("Unknown station")
             db.execute("INSERT OR IGNORE INTO station_revoked VALUES(?)",(station,))
+            if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='station_tasks'").fetchone():
+                db.execute("UPDATE station_tasks SET state='uncertain' WHERE station=? AND state='running'",(station,))
