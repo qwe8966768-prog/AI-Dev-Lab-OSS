@@ -9,7 +9,7 @@ def canonical(station,sequence,action,payload):
     _identifier(station)
     if type(sequence) is not int or not 1<=sequence<=2**63-1:
         raise ValueError("Invalid sequence")
-    if action not in ("heartbeat","claim","finish"):
+    if action not in ("heartbeat","claim","finish","status"):
         raise ValueError("Invalid action")
     if not isinstance(payload,bytes) or len(payload)>65536:
         raise ValueError("Invalid payload")

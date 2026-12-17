@@ -79,3 +79,16 @@ class CommandTests(unittest.TestCase):
                 self.c.execute_signed("a",2,"claim",b"{}",sign(self.keys["a"],"a",2,"claim",b"{}"))
         self.assertEqual(self.q.status("task"),("pending",None))
         self.assertIsNotNone(self.send("a",2,"claim")["claim"])
+    def test_status_after_lost_claim(self):
+        self.send("a",1,"heartbeat")
+        self.send("a",2,"claim")
+        self.c=StationCommands(self.s,self.keys.get,lambda:101)
+        result=self.send("a",3,"status")
+        self.assertEqual(result["receipt"],dict(sequence=2,action="claim",task="task",state="running"))
+        self.assertEqual(self.send("a",4,"status"),result)
+        self.assertNotIn("token",str(result))
+        self.assertEqual(self.send("b",1,"status"),{"receipt":None})
+    def test_status_revoked(self):
+        self.c.revoke("a",authorized=True)
+        with self.assertRaises(ValueError):
+            self.send("a",1,"status")
