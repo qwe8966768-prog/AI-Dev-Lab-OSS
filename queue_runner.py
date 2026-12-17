@@ -5,6 +5,7 @@ from collaboration import collaborate
 from role_router import RoleRouter
 from provider import Message, Request
 from stage_journal import initialize_journal, record_stage
+from claim_outcomes import finish_claim
 
 
 def run_pending(path, task_id, router, *, expected_revision,
@@ -32,5 +33,5 @@ def run_pending(path, task_id, router, *, expected_revision,
                          max_attempts=max_attempts,
                          on_stage=(lambda stage: record_stage(path, task_id, expected_revision+1, stage)) if persist_stages else None)
     # Drafts are returned in memory and optionally journaled. Human verification is mandatory.
-    transition(path, task_id, "in_progress", "blocked", expected_revision=expected_revision+1)
+    finish_claim(path, task_id, expected_revision+1, result)
     return result
