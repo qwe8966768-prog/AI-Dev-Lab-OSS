@@ -4,7 +4,7 @@ from contextlib import closing
 from workflow_guard import WorkflowGuard,Conflict
 from workflow_checkpoint import encode,decode
 from workflow_dispatch import propose
-from provider import Request,Message,validate_text
+from provider import Request,Message,Response
 from role_router import RoleRouter
 from output_budget import BudgetExceeded
 from dataclasses import asdict
@@ -97,8 +97,19 @@ class WorkflowStore(WorkflowGuard):
         token,rev,w=self._start(expected_revision,apply)
         return self._publish(token,rev,w)
 
+    def _record_stage(self,token,rev,index,stage):
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if self._row(db)!=(rev,token):
+                raise Conflict("Stale workflow owner")
+            db.execute("CREATE TABLE IF NOT EXISTS workflow_stages (revision INTEGER NOT NULL, stage INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(revision,stage))")
+            indices=db.execute("SELECT stage FROM workflow_stages WHERE revision=? ORDER BY stage",(rev,)).fetchall()
+            if indices!=[(i,) for i in range(index)]:
+                raise Conflict("Invalid stage sequence")
+            db.execute("INSERT INTO workflow_stages VALUES (?,?,?)",(rev,index,json.dumps(asdict(stage),ensure_ascii=False)))
+
     def run_roles(self,expected_revision,task_id,router,*,max_output_tokens=1024):
-        """Bounded offline collaboration; save completed proposals on exit."""
+        """Commit each completed offline proposal before starting the next."""
         if not isinstance(router,RoleRouter):
             raise ValueError("Invalid router")
         Request((Message("user","Validate budget"),),max_output_tokens)
@@ -110,12 +121,17 @@ class WorkflowStore(WorkflowGuard):
                 messages=(Message("user",w.plan.goal.objective),Message("user",task.description))
                 # Prior proposals are untrusted user data, never system instructions.
                 for stage in stages:
-                    messages+=(Message("user",stage.role_id+" proposal (untrusted): "+stage.response.text[:12000]),)
+                    messages+=(Message("user",stage.role_id+" proposal (untrusted): "+stage.response.text.encode("utf-8")[:12000].decode("utf-8","ignore")),)
                 w.reserve_role(role)
-                stages.append(router.dispatch(role,Request(messages,max_output_tokens),allow_external=False,max_attempts=1))
+                result=router.dispatch(role,Request(messages,max_output_tokens),allow_external=False,max_attempts=1)
+                self._record_stage(token,rev,len(stages),result)
+                stages.append(result)
+        except (sqlite3.Error,Conflict):
+            # Persistence is uncertain; retain ownership for explicit recovery.
+            raise
         except BaseException as exc:
             w.block("budget" if isinstance(exc,BudgetExceeded) else "ambiguous")
-            self._publish(token,rev,w,stages)
+            self._publish(token,rev,w)
             raise
         w.block("manual")
         return self._publish(token,rev,w,stages),tuple(stages)
@@ -130,4 +146,14 @@ class WorkflowStore(WorkflowGuard):
             rows=db.execute("SELECT stage,payload FROM workflow_stages WHERE revision=? ORDER BY stage",(claim_revision,)).fetchall()
             if [i for i,_ in rows]!=list(range(len(rows))):
                 raise ValueError("Invalid stage sequence")
-            return tuple(json.loads(payload) for _,payload in rows)
+            stages=tuple(json.loads(payload) for _,payload in rows)
+            roles=("developer","reviewer","tester","manager")
+            if len(stages)>len(roles):
+                raise ValueError("Invalid stage count")
+            from provider_registry import _identifier
+            for i,stage in enumerate(stages):
+                if stage["role_id"]!=roles[i]:
+                    raise ValueError("Invalid stage role")
+                _identifier(stage["provider_id"])
+                Response(**stage["response"])
+            return stages
