@@ -48,3 +48,8 @@ class ServiceTests(unittest.TestCase):
                 self.assertFalse(thread.is_alive())
                 self.assertEqual(mock.call_count,1)
                 self.assertEqual(metrics.snapshot(),dict(accepted=1,completed=1,failed=0,rejected=1))
+    def test_wildcard_denied_even_with_lan(self):
+        with socket.socket() as listener:
+            listener.bind(("0.0.0.0",0))
+            with self.assertRaises(ValueError):
+                serve(listener,None,None,threading.Event(),enabled=True,allow_lan=True,allowed_peers=("192.168.1.2",))

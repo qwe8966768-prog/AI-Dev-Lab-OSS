@@ -37,3 +37,5 @@ RC13: explicit local owner recovery requires exact observed token, operator auth
 RC14: revocation atomically quarantines running reservations as uncertain, preserves completed tasks, and blocks direct local claims by revoked stations. Recovery still requires explicit stopped-worker and repeat authorization. Revocation cannot terminate a remote process. CI pending.
 
 RC15: sanitized in-memory service counters and spawned two-process client ownership competition. No raw payloads, keys or exception text recorded. Metrics are not durable and do not prove remote task completion. CI pending.
+
+RC16: opt-in RFC1918 IPv4 LAN listener with explicit exact peer IP allowlist; wildcard/public bindings rejected. Default remains loopback. IP filtering supplements TLS and HMAC, not an identity guarantee. No firewall changes or actual LAN deployment performed. Positive LAN integration and bounded shutdown remain unverified. CI pending.
