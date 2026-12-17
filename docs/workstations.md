@@ -41,3 +41,5 @@ RC15: sanitized in-memory service counters and spawned two-process client owners
 RC16: opt-in RFC1918 IPv4 LAN listener with explicit exact peer IP allowlist; wildcard/public bindings rejected. Default remains loopback. IP filtering supplements TLS and HMAC, not an identity guarantee. No firewall changes or actual LAN deployment performed. Positive LAN integration and bounded shutdown remain unverified. CI pending.
 
 RC17: durable uncertainty marker before mutation transport, cleared only after authenticated response or explicit operator reconciliation. Status remains available while mutations are blocked. Crash ownership recovery sets uncertainty. Operator attestation is not proof of remote completion. CI pending.
+
+RC18: explicit restart regression verifies committed-but-lost claim blocks further mutations, permits status without clearing uncertainty, and requires reconciliation attestation. Release gate remains pending CI and real LAN evidence.

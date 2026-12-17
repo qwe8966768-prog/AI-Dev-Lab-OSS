@@ -83,3 +83,21 @@ class ClientTests(unittest.TestCase):
         self.client.request("status",{})
         self.seq.acknowledge(authorized=True,reconciled=True)
         self.assertEqual(self.client.request("heartbeat",{}),{"ok":True})
+    def test_uncertainty_survives_restart(self):
+        self.client.request("heartbeat",{})
+        def lost(*args):
+            self.server.execute_signed(*args)
+            raise OSError("lost")
+        with self.assertRaises(RuntimeError):
+            StationClient(self.seq,self.key,lost).request("claim",{})
+        seq=ClientSequence(self.root/"client.db","a")
+        client=StationClient(seq,self.key,self.server.execute_signed)
+        self.assertTrue(seq.uncertain())
+        with self.assertRaises(RuntimeError):
+            client.request("claim",{})
+        self.assertEqual(client.request("status",{})["receipt"]["state"],"running")
+        self.assertTrue(seq.uncertain())
+        with self.assertRaises(ValueError):
+            seq.acknowledge(authorized=True)
+        seq.acknowledge(authorized=True,reconciled=True)
+        self.assertFalse(seq.uncertain())
