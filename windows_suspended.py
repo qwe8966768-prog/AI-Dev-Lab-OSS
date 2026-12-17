@@ -3,6 +3,7 @@ import os
 import subprocess
 from pathlib import Path
 from windows_job import WindowsJob
+from windows_lifecycle import attached_process,launch_lock
 
 def run_fixture(executable,workspace,*,approved=False,timeout=5,descendant=False):
     if os.name!="nt":
@@ -26,25 +27,9 @@ def run_fixture(executable,workspace,*,approved=False,timeout=5,descendant=False
         if (cwd/"fixture-child.pid").exists():
             raise ValueError("Fixture marker already exists")
     with WindowsJob() as job:
-        process,thread,pid,tid=_winapi.CreateProcess(str(exe),subprocess.list2cmdline([str(exe),"-I","-S","-c",script]),None,None,False,0x4,env,str(cwd),subprocess.STARTUPINFO())
-        try:
-            job.attach_handle(process)
-            # Python exposes no public ResumeThread wrapper.
-            import ctypes
-            from ctypes import wintypes
-            k=ctypes.WinDLL("kernel32",use_last_error=True)
-            k.ResumeThread.argtypes=[wintypes.HANDLE]
-            k.ResumeThread.restype=wintypes.DWORD
-            if k.ResumeThread(thread)!=1:
-                raise RuntimeError("Unexpected suspended thread state")
+        with launch_lock:
+            process,thread,pid,tid=_winapi.CreateProcess(str(exe),subprocess.list2cmdline([str(exe),"-I","-S","-c",script]),None,None,False,0x4,env,str(cwd),subprocess.STARTUPINFO())
+        with attached_process(job,process,thread):
             if _winapi.WaitForSingleObject(process,timeout*1000)!=0:
                 raise RuntimeError("Fixture deadline exceeded")
             return _winapi.GetExitCodeProcess(process)
-        finally:
-            try:
-                if _winapi.WaitForSingleObject(process,0)!=0:
-                    _winapi.TerminateProcess(process,1)
-                    _winapi.WaitForSingleObject(process,5000)
-            finally:
-                _winapi.CloseHandle(thread)
-                _winapi.CloseHandle(process)
