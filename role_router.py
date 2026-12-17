@@ -1,7 +1,8 @@
 """Role-based provider routing; never executes generated instructions."""
 from dataclasses import dataclass
 from provider import Message, Request, Response, complete, validate_text, ProviderUnavailable
-from output_budget import OutputBudget
+from output_budget import OutputBudget, BudgetExceeded
+from usage_ledger import UsageLedger
 from provider_registry import ProviderRegistry, _identifier, _capabilities
 
 
@@ -41,11 +42,14 @@ class RouteResult:
 class RoleRouter:
     """Single-threaded routing with explicit role and call-level external consent."""
 
-    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None):
+    def __init__(self, registry: ProviderRegistry, roles=DEFAULT_ROLES, *, budget=None, usage=None):
         if not isinstance(registry, ProviderRegistry):
             raise ValueError("Invalid registry")
         if budget is not None and not isinstance(budget, OutputBudget):
             raise ValueError("Invalid budget")
+        if usage is not None and not isinstance(usage, UsageLedger):
+            raise ValueError("Invalid usage ledger")
+        self._usage = usage
         self._budget = budget
         self._registry = registry
         self._roles = {}
@@ -77,8 +81,20 @@ class RoleRouter:
             if index and spec.external:
                 continue
             try:
-                return RouteResult(role_id, spec.provider_id, complete(adapter, prepared, budget=self._budget))
+                response = complete(adapter, prepared, budget=self._budget)
+            except BudgetExceeded:
+                raise
             except ProviderUnavailable:
+                if self._usage is not None:
+                    self._usage.record(spec.provider_id, "unavailable")
                 if spec.external or max_attempts == 1:
                     raise ProviderUnavailable("Provider unavailable") from None
+            except BaseException:
+                if self._usage is not None:
+                    self._usage.record(spec.provider_id, "failed")
+                raise
+            else:
+                if self._usage is not None:
+                    self._usage.record(spec.provider_id, "succeeded", response.input_tokens, response.output_tokens)
+                return RouteResult(role_id, spec.provider_id, response)
         raise ProviderUnavailable("No available eligible provider")
