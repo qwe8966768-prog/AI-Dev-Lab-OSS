@@ -44,7 +44,7 @@ class StationCommands:
                 db.execute("RELEASE command")
                 if action!="status":
                     claim=result.get("claim")
-                    task=claim[0] if claim else None
+                    task=claim[0] if claim else (json.loads(payload)["task"] if action=="finish" else None)
                     db.execute("INSERT INTO station_receipt VALUES(?,?,?,?) ON CONFLICT(station) DO UPDATE SET sequence=excluded.sequence,action=excluded.action,task=excluded.task",(station,sequence,action,task))
                 if signed:
                     body=encode_response(result)

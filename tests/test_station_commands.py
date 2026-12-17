@@ -110,3 +110,8 @@ class CommandTests(unittest.TestCase):
         self.q.finish(task,"a",token,outcome="done",authorized=True)
         self.c.revoke("a",authorized=True)
         self.assertEqual(self.q.status(task),("done","a"))
+    def test_finish_receipt_identifies_task(self):
+        self.send("a",1,"heartbeat")
+        task,token=self.send("a",2,"claim")["claim"]
+        self.send("a",3,"finish",json.dumps(dict(task=task,token=token,outcome="done")).encode())
+        self.assertEqual(self.send("a",4,"status")["receipt"],dict(sequence=3,action="finish",task=task,state="done"))
