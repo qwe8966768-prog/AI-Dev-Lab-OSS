@@ -49,3 +49,5 @@ RC1: metadata-only dispatch status lookup and spawned-process regression tests f
 RC2: separate operator-attested acceptance record linked to completed dispatch token, with goal/evidence digests and conflict rejection. Transport completion alone is not acceptance. Goal and evidence are supplied by the operator, not pre-bound to the dispatch; hashes are not proof of test execution. No automatic workflow completion or real CLI integration.
 
 RC3: optional goal binding at initial dispatch claim, mandatory matching binding for acceptance, immutable across retries. Legacy unbound dispatches cannot be retroactively accepted. DispatchRunner forwards goal. Pipe exchange checks short writes and rechecks failure/cancellation/deadline after worker completion. No actual CLI launch or authenticated evidence. CI pending.
+
+RC4: add short-write and late reader failure regression tests, plus explicit candidate release gate in docs/v0.6-release-gate.md. No live service enablement. Freeze pending exact-commit CI.
