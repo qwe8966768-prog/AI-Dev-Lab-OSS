@@ -1,6 +1,6 @@
 # AI-Dev-Lab OSS
 
-A small local Git handoff tool for AI-assisted software development (v0.1.0 release candidate). It helps developers transfer project status between sessions and tools without sending source files to a service.
+A local Git handoff and offline AI collaboration toolkit (v0.3 development preview; release validation pending). It helps developers transfer project status between sessions and tools without sending source files to a service.
 
 ## Quick start
 
@@ -27,7 +27,7 @@ Windows: run handoff.cmd from Command Prompt, optionally followed by a repositor
 - v0.2: Task checkpoints and recovery metadata.
 - v0.3: Provider-independent agent interfaces.
 
-The v0.2 features below are development previews; v0.3 remains planned. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
+The v0.2 and v0.3 features below are development previews. This is a new project; adoption is not yet established. See CONTRIBUTING.md and SECURITY.md. MIT license.
 
 ## V0.2 development preview
 
@@ -62,3 +62,9 @@ RC2 使用任務版本號防止過期更新。舊資料庫請先備份，再明�
 Checkpoint creation requires a local filesystem that supports hard links. A complete temporary file is published without overwriting existing checkpoints. Unsupported filesystems fail rather than silently falling back to unsafe writes. A hard process kill may leave private `.checkpoint-*.tmp` files; remove only confirmed abandoned files when no writer is active. This is not a power-loss durability guarantee.
 
 RC3 採用完整暫存檔寫入後再以硬連結發布，不覆寫正式檔案。不支援硬連結的檔案系統會拒絕寫入。強制中斷可能留下私人暫存檔；確認無寫入程序後才可清理。
+
+## V0.3 development preview
+
+See [provider collaboration](docs/provider-collaboration.md) for the offline adapter, registry, role routing, queue integration, opt-in stage journal and manual interruption reconciliation. No real AI API adapters, automatic code execution, automatic resume or verified autonomous development are provided. Cross-platform release validation remains pending.
+
+V0.3 提供離線角色協作、任務佇列整合、選擇性成果保存及人工中斷重整。尚未提供真實 AI API、自動執行程式或斷點續跑。

@@ -21,3 +21,5 @@ Dev.6: queue_runner.run_pending explicitly claims a pending task using its revis
 Dev.7: persist_stages=True explicitly enables an unencrypted stage journal in the private queue database. Each completed stage is committed separately under the active claim revision. Callback/storage failures stop execution and leave the claim in progress. Read saved drafts with read_stages; no automatic replay or resume. A crash between adapter return and journal commit remains ambiguous. Do not share the database.
 
 Dev.8: recovery.inspect_interrupted validates saved stage structure in a read-only snapshot. reconcile_interrupted requires explicit worker_stopped=True and moves the matching claim to blocked without replay. The flag is operator attestation, not process detection. A missing stage does not prove the adapter never ran. No automatic resume or integrity authentication.
+
+RC1 candidate: adapter errors are sanitized at the provider boundary. External adapters may be selected initially with explicit dual consent, but are never selected as fallback. Earlier dev notes describe historical behavior.

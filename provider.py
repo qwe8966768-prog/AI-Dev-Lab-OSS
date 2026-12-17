@@ -73,11 +73,16 @@ def complete(provider: Provider, request: Request) -> Response:
         raise ValueError("Invalid request")
     try:
         result = provider.complete(request)
-    except ProviderError:
-        raise
+    except ProviderUnavailable:
+        failure = ProviderUnavailable("Provider unavailable")
+    except InvalidResponse:
+        failure = InvalidResponse("Invalid provider response")
     except Exception:
-        # Do not propagate raw adapter errors containing request data.
-        raise ProviderError("Provider failed") from None
+        failure = ProviderError("Provider failed")
+    else:
+        failure = None
+    if failure is not None:
+        raise failure
     if not isinstance(result, Response):
         raise InvalidResponse("Expected a Response")
     if result.output_tokens is not None and result.output_tokens > request.max_output_tokens:

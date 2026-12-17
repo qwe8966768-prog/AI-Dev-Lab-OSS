@@ -69,7 +69,9 @@ class RoleRouter:
             allow_external=role.allow_external and allow_external)
         # Only explicitly unavailable adapters permit fallback. No retries
         # on ambiguous failures, invalid responses or external requests.
-        for spec, adapter in candidates[:max_attempts]:
+        for index, (spec, adapter) in enumerate(candidates[:max_attempts]):
+            if index and spec.external:
+                continue
             try:
                 return RouteResult(role_id, spec.provider_id, complete(adapter, prepared))
             except ProviderUnavailable:

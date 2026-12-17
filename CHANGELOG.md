@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.0 (RC1 candidate; validation pending)
+
+- Offline provider contract, registry, role routing and bounded collaboration.
+- Opt-in local fallback, queue claim integration, stage journal and manual interruption reconciliation.
+- Sanitize adapter exceptions and prohibit fallback to external adapters.
+- No automatic execution or resume; cross-platform validation pending.
+
+
 ## 0.2.0 (development preview)
 
 - Local task checkpoints and Git baseline comparisons.
