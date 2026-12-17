@@ -23,7 +23,7 @@ class CollaborationResult:
 
 
 def collaborate(router: RoleRouter, task: str, *, max_steps=3,
-                max_output_tokens=1024, max_attempts=1) -> CollaborationResult:
+                max_output_tokens=1024, max_attempts=1, on_stage=None) -> CollaborationResult:
     """Run a fixed sequence with no external opt-in or tool execution."""
     if not isinstance(router, RoleRouter):
         raise ValueError("Invalid router")
@@ -31,6 +31,8 @@ def collaborate(router: RoleRouter, task: str, *, max_steps=3,
         raise ValueError("Invalid step limit")
     if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
         raise ValueError("Invalid attempt limit")
+    if on_stage is not None and not callable(on_stage):
+        raise ValueError("Invalid stage callback")
     original = Message("user", task)
     Request((original,), max_output_tokens)
     stages = []
@@ -51,6 +53,8 @@ def collaborate(router: RoleRouter, task: str, *, max_steps=3,
             return CollaborationResult("blocked", tuple(stages), role, "provider_error")
         except ValueError:
             return CollaborationResult("blocked", tuple(stages), role, "request_rejected")
+        if on_stage is not None:
+            on_stage(stages[-1])
     if max_steps < len(STAGES):
         return CollaborationResult("step_limit", tuple(stages), STAGES[max_steps])
     return CollaborationResult("completed", tuple(stages))
