@@ -1,0 +1,90 @@
+"""Authoritative local workflow store; transactionally claim and publish state."""
+import sqlite3
+from contextlib import closing
+from workflow_guard import WorkflowGuard,Conflict
+from workflow_checkpoint import encode,decode
+from workflow_dispatch import propose
+
+class WorkflowStore(WorkflowGuard):
+    @classmethod
+    def initialize(cls,path,workflow):
+        if workflow.state!="pending" or workflow.attempts:
+            raise ValueError("New workflow required")
+        payload=encode(workflow)
+        guard=WorkflowGuard.initialize(path)
+        try:
+            with closing(guard._connect()) as db,db:
+                db.execute("BEGIN IMMEDIATE")
+                db.execute("CREATE TABLE workflow_state (id INTEGER PRIMARY KEY CHECK(id=1), payload BLOB NOT NULL)")
+                db.execute("INSERT INTO workflow_state VALUES (1,?)",(payload,))
+        except BaseException:
+            guard.path.unlink(missing_ok=True)
+            raise
+        return cls(path)
+    def _read(self,db):
+        rows=db.execute("SELECT payload FROM workflow_state").fetchall()
+        if len(rows)!=1:
+            raise ValueError("Invalid workflow store")
+        return decode(rows[0][0])
+    def read(self):
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN")
+            rev,owner=self._row(db)
+            return rev,owner is not None,self._read(db)
+    def acquire(self,expected_revision):
+        raise ValueError("Use run or change")
+    def release(self,token,revision):
+        raise ValueError("Use run or change")
+    def _start(self,expected_revision,operation):
+        from uuid import uuid4
+        if type(expected_revision) is not int or expected_revision<0:
+            raise ValueError("Invalid revision")
+        token=uuid4().hex
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            rev,owner=self._row(db)
+            if rev!=expected_revision or owner is not None:
+                raise Conflict("Stale or occupied workflow")
+            w=self._read(db)
+            operation(w)
+            db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            db.execute("UPDATE guard SET owner=?,revision=revision+1 WHERE id=1",(token,))
+        return token,rev+1,w
+    def _publish(self,token,rev,w):
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if self._row(db)!=(rev,token):
+                raise Conflict("Stale workflow owner")
+            db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            db.execute("UPDATE guard SET owner=NULL,revision=revision+1 WHERE id=1")
+        return rev+1
+    def run(self,expected_revision,task_id,router,role,*,max_output_tokens=1024):
+        # One proposal per claim; operator must inspect before retrying.
+        token,rev,w=self._start(expected_revision,lambda w:w.claim(task_id))
+        try:
+            result=propose(w,router,role,max_output_tokens=max_output_tokens)
+        except BaseException:
+            if w.state=="running":
+                w.block("ambiguous")
+            self._publish(token,rev,w)
+            raise
+        w.block("manual")
+        return self._publish(token,rev,w),result
+    def change(self,expected_revision,action,*,operator_confirmed=False,worker_stopped=False,evidence=()):
+        if operator_confirmed is not True:
+            raise ValueError("Operator confirmation required")
+        def apply(w):
+            if action=="retry":
+                w.retry(operator_confirmed=True,worker_stopped=worker_stopped)
+            elif action=="finish":
+                if w.state!="blocked" or w.reason!="manual":
+                    raise ValueError("No completed proposal to review")
+                w._state="running"
+                w._reason=None
+                w.finish(w.active,operator_confirmed=True)
+            elif action=="approve":
+                w.approve(evidence,operator_confirmed=True)
+            else:
+                raise ValueError("Unknown action")
+        token,rev,w=self._start(expected_revision,apply)
+        return self._publish(token,rev,w)

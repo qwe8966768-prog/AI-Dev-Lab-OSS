@@ -8,7 +8,7 @@ from workflow_plan import Plan,Task
 from workflow_state import Workflow
 from workflow_acceptance import Evidence,accepted
 
-def save(workflow,path):
+def encode(workflow):
     if not isinstance(workflow,Workflow):
         raise ValueError("Invalid workflow")
     data=dict(version=1,plan=asdict(workflow.plan),state=workflow.state,active=workflow.active,
@@ -17,6 +17,10 @@ def save(workflow,path):
     payload=json.dumps(data,ensure_ascii=False,allow_nan=False).encode("utf-8")
     if len(payload)>4*1024*1024:
         raise ValueError("Snapshot too large")
+    return payload
+
+def save(workflow,path):
+    payload=encode(workflow)
     import tempfile
     path=Path(path)
     fd,tmp=tempfile.mkstemp(prefix=".workflow-",suffix=".tmp",dir=path.parent)
@@ -40,8 +44,11 @@ def _unique(pairs):
 def load(path):
     with open(path,"rb") as f:
         raw=f.read(4*1024*1024+1)
-    if len(raw)>4*1024*1024:
-        raise ValueError("Snapshot too large")
+    return decode(raw)
+
+def decode(raw):
+    if not isinstance(raw,bytes) or len(raw)>4*1024*1024:
+        raise ValueError("Invalid snapshot size")
     try:
         return _restore(json.loads(raw,object_pairs_hook=_unique))
     except (KeyError,TypeError,AttributeError,RecursionError) as exc:
