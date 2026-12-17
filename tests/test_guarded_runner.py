@@ -3,6 +3,7 @@ import tempfile
 import os
 import sys
 import subprocess
+import time
 from pathlib import Path
 from workflow_guard import WorkflowGuard,Conflict
 from guarded_runner import GuardedRunner
@@ -38,14 +39,19 @@ class GuardedTests(unittest.TestCase):
     @unittest.skipUnless(os.name=="nt","Windows only")
     def test_job_close(self):
         p=subprocess.Popen([sys.executable,"-c","import time; time.sleep(30)"])
-        job=WindowsJob()
+        job=None
         try:
+            job=WindowsJob()
             job.attach(p.pid)
+            self.assertIsNone(p.poll())
+            start=time.monotonic()
             job.close()
             p.wait(timeout=5)
-            self.assertNotEqual(p.returncode,0)
+            self.assertLess(time.monotonic()-start,5)
+            self.assertIsNotNone(p.poll())
         finally:
-            job.close()
+            if job is not None:
+                job.close()
             if p.poll() is None:
                 p.kill()
             p.wait(timeout=5)
