@@ -5,3 +5,5 @@ Batch A: local SQLite enrollment, immutable capability/slot declarations, monoto
 Batch B: StationQueue uses the same local registry database and BEGIN IMMEDIATE for capability/heartbeat checks, slot counting, priority selection and unique task reservation. Uncertain tasks retain capacity. Completion is transport-level only; tokens are local claim identifiers, not authentication. No remote worker or automatic recovery. CI pending.
 
 Batch C: authorized stale sweep marks running tasks uncertain without releasing capacity; explicit stopped-worker and repeat attestations required to recover. Recovery clears old token; later claim creates new token. Snapshot report contains metadata only. Spawned-process contention test covers one task and two stations. No authenticated remote fencing, automatic retry or proof of worker termination. CI pending.
+
+Batch D: indexed capacity and pending selection, reject stale sweeps with clock regression relative to recorded heartbeats, six-process contention fixture for two slots, uncertain capacity regression. Candidate scope remains local coordinator only. No network identity or distributed execution. CI pending.

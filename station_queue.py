@@ -13,6 +13,8 @@ class StationQueue:
         self._store=store
         with closing(store._connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS station_tasks(id TEXT PRIMARY KEY, capability TEXT NOT NULL, priority INTEGER NOT NULL, state TEXT NOT NULL CHECK(state IN ('pending','running','done','uncertain')), station TEXT, token TEXT UNIQUE)")
+            db.execute("CREATE INDEX IF NOT EXISTS station_task_capacity ON station_tasks(station,state)")
+            db.execute("CREATE INDEX IF NOT EXISTS station_task_pending ON station_tasks(state,capability,priority,id)")
     def submit(self,task,capability,*,priority=0,authorized=False):
         _identifier(task)
         _identifier(capability)
@@ -62,6 +64,8 @@ class StationQueue:
             raise ValueError("Sweep not authorized")
         with closing(self._store._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM stations WHERE seen>? LIMIT 1",(now,)).fetchone():
+                raise ValueError("Sweep time precedes heartbeat")
             cur=db.execute("UPDATE station_tasks SET state='uncertain' WHERE state='running' AND NOT EXISTS (SELECT 1 FROM stations s WHERE s.id=station_tasks.station AND s.seen BETWEEN ? AND ?)",(now-max_age,now))
             return cur.rowcount
     def recover(self,task,station,token,*,worker_stopped=False,allow_repeat=False,authorized=False):
