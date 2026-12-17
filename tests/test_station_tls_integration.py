@@ -42,6 +42,7 @@ class TLSIntegration(unittest.TestCase):
                     client=StationClient(seq,secret,TLSTransport(host,port,cafile=ca,enabled=True,timeout=3))
                     with self.assertRaises(RuntimeError):
                         client.request("heartbeat",{})
+                    seq.acknowledge(authorized=True,reconciled=True)
                 client=StationClient(seq,secret,TLSTransport("localhost",port,cafile=cert,enabled=True,timeout=3))
                 self.assertEqual(client.request("heartbeat",{}),{"ok":True})
                 other=StationClient(ClientSequence(root/"other.db","b"),keys["b"],TLSTransport("localhost",port,cafile=cert,enabled=True,timeout=3))

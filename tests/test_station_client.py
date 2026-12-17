@@ -78,4 +78,8 @@ class ClientTests(unittest.TestCase):
             raise OSError("lost")
         with self.assertRaises(RuntimeError):
             StationClient(self.seq,self.key,lost).request("heartbeat",{})
+        with self.assertRaises(RuntimeError):
+            self.client.request("heartbeat",{})
+        self.client.request("status",{})
+        self.seq.acknowledge(authorized=True,reconciled=True)
         self.assertEqual(self.client.request("heartbeat",{}),{"ok":True})
