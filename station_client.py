@@ -1,6 +1,8 @@
 """Local durable client sequence and authenticated transport contract."""
 import sqlite3
 from threading import Lock
+from contextlib import contextmanager
+from uuid import uuid4
 from contextlib import closing
 from pathlib import Path
 from provider_registry import _identifier
@@ -17,6 +19,22 @@ class ClientSequence:
         with closing(sqlite3.connect(self.path)) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS client_sequence(id TEXT PRIMARY KEY, last INTEGER NOT NULL)")
             db.execute("INSERT OR IGNORE INTO client_sequence VALUES(?,0)",(station,))
+            db.execute("CREATE TABLE IF NOT EXISTS client_owner(id TEXT PRIMARY KEY, token TEXT NOT NULL)")
+    @contextmanager
+    def exclusive(self):
+        token=uuid4().hex
+        with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            if db.execute("SELECT 1 FROM client_owner WHERE id=?",(self.station,)).fetchone():
+                raise RuntimeError("Client occupied; explicit reconciliation required")
+            db.execute("INSERT INTO client_owner VALUES(?,?)",(self.station,token))
+        try:
+            yield
+        finally:
+            with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db,db:
+                cur=db.execute("DELETE FROM client_owner WHERE id=? AND token=?",(self.station,token))
+                if cur.rowcount!=1:
+                    raise RuntimeError("Client ownership lost")
     def next(self):
         with closing(sqlite3.connect(self.path.as_uri()+"?mode=rw",uri=True)) as db,db:
             db.execute("BEGIN IMMEDIATE")
@@ -36,7 +54,7 @@ class StationClient:
         self._transport=transport
         self._lock=Lock()
     def request(self,action,data):
-        with self._lock:
+        with self._lock,self._sequence.exclusive():
             return self._request(action,data)
     def _request(self,action,data):
         if not isinstance(data,dict):

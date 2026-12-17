@@ -67,3 +67,15 @@ class ClientTests(unittest.TestCase):
             self.assertEqual(first.result(timeout=5),{"ok":True})
             self.assertIsNotNone(second.result(timeout=5)["claim"])
         self.assertEqual(seen,[1,2])
+    def test_independent_clients_conflict(self):
+        other=StationClient(ClientSequence(self.root/"client.db","a"),self.key,self.server.execute_signed)
+        with self.seq.exclusive():
+            with self.assertRaises(RuntimeError):
+                other.request("heartbeat",{})
+        self.assertEqual(other.request("heartbeat",{}),{"ok":True})
+    def test_owner_released_after_error(self):
+        def lost(*args):
+            raise OSError("lost")
+        with self.assertRaises(RuntimeError):
+            StationClient(self.seq,self.key,lost).request("heartbeat",{})
+        self.assertEqual(self.client.request("heartbeat",{}),{"ok":True})
