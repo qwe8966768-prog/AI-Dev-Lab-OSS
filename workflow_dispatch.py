@@ -2,6 +2,7 @@
 from workflow_state import Workflow
 from role_router import RoleRouter
 from provider import Request,Message
+from output_budget import BudgetExceeded
 
 def propose(workflow,router,role,*,max_output_tokens=1024):
     if not isinstance(workflow,Workflow) or not isinstance(router,RoleRouter) or workflow.state!="running":
@@ -12,6 +13,9 @@ def propose(workflow,router,role,*,max_output_tokens=1024):
     request=Request((Message("user",workflow.plan.goal.objective),Message("user",task.description)),max_output_tokens)
     try:
         return router.dispatch(role,request,allow_external=False,max_attempts=1)
+    except BudgetExceeded:
+        workflow.block('budget')
+        raise
     except BaseException:
-        workflow.block()
+        workflow.block('ambiguous')
         raise
