@@ -27,6 +27,9 @@ class DurableBudget(OutputBudget):
 
     def __init__(self,path):
         self.path=Path(path).resolve()
+        with closing(self._connect()) as db:
+            if db.execute('PRAGMA integrity_check').fetchall() != [('ok',)]:
+                raise ValueError('Budget database integrity failure')
         self.snapshot()
 
     def _connect(self):
@@ -37,9 +40,14 @@ class DurableBudget(OutputBudget):
         return db
 
     def _snapshot(self,db):
-        limit,=db.execute("SELECT cap FROM budget").fetchone()
+        rows=db.execute("SELECT cap FROM budget").fetchall()
+        if len(rows)!=1 or type(rows[0][0]) is not int or not 1<=rows[0][0]<=10**12:
+            raise ValueError("Invalid stored budget")
+        limit=rows[0][0]
         charged=reserved=0
         for amount,used in db.execute("SELECT amount,charged FROM reservations"):
+            if type(amount) is not int or not 1<=amount<=32768 or (used is not None and (type(used) is not int or used<0)):
+                raise ValueError('Invalid stored reservation')
             if used is None:
                 reserved+=amount
             else:

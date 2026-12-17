@@ -75,6 +75,9 @@ def complete(provider: Provider, request: Request, *, budget=None, provider_budg
     budgets = tuple(x for x in (budget, provider_budget) if x is not None)
     if any(not isinstance(x, OutputBudget) for x in budgets) or len({id(x) for x in budgets}) != len(budgets):
         raise ValueError("Invalid or duplicate budget")
+    from durable_budget import DurableBudget
+    if len(budgets)>1 and any(isinstance(x, DurableBudget) for x in budgets):
+        raise ValueError('Combined durable budgets are not supported')
     if not budgets:
         return _complete(provider, request)
     reservations = []

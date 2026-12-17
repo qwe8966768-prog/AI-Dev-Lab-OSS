@@ -29,9 +29,23 @@ class DurableBudgetTests(unittest.TestCase):
             self.budget.settle(key,0)
 
     def test_provider(self):
-        complete(ScriptedProvider([Response("draft",output_tokens=10)]),Request((Message("user","task"),100),),budget=self.budget)
+        complete(ScriptedProvider([Response("draft",output_tokens=10)]),Request((Message("user","task"),),100),budget=self.budget)
         self.assertEqual(DurableBudget(self.path).snapshot().remaining,90)
 
     def test_no_overwrite(self):
         with self.assertRaises(FileExistsError):
             DurableBudget.initialize(self.path,200)
+
+    def test_combined_rejected(self):
+        from output_budget import OutputBudget
+        with self.assertRaises(ValueError):
+            complete(ScriptedProvider([Response("draft")]),Request((Message("user","task"),),100),budget=self.budget,provider_budget=OutputBudget(100))
+        self.assertEqual(self.budget.snapshot().remaining,100)
+
+    def test_invalid_stored_reservation(self):
+        import sqlite3
+        from contextlib import closing
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO reservations VALUES ('bad',-1,NULL)")
+        with self.assertRaises(ValueError):
+            DurableBudget(self.path)
