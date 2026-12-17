@@ -4,6 +4,11 @@ from contextlib import closing
 from workflow_guard import WorkflowGuard,Conflict
 from workflow_checkpoint import encode,decode
 from workflow_dispatch import propose
+from provider import Request,Message,validate_text
+from role_router import RoleRouter
+from output_budget import BudgetExceeded
+from dataclasses import asdict
+import json
 
 class WorkflowStore(WorkflowGuard):
     @classmethod
@@ -50,12 +55,15 @@ class WorkflowStore(WorkflowGuard):
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
             db.execute("UPDATE guard SET owner=?,revision=revision+1 WHERE id=1",(token,))
         return token,rev+1,w
-    def _publish(self,token,rev,w):
+    def _publish(self,token,rev,w,stages=()):
         with closing(self._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             if self._row(db)!=(rev,token):
                 raise Conflict("Stale workflow owner")
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            if stages:
+                db.execute("CREATE TABLE IF NOT EXISTS workflow_stages (revision INTEGER NOT NULL, stage INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(revision,stage))")
+                db.executemany("INSERT INTO workflow_stages VALUES (?,?,?)",((rev,i,json.dumps(asdict(s),ensure_ascii=False)) for i,s in enumerate(stages)))
             db.execute("UPDATE guard SET owner=NULL,revision=revision+1 WHERE id=1")
         return rev+1
     def run(self,expected_revision,task_id,router,role,*,max_output_tokens=1024):
@@ -88,3 +96,38 @@ class WorkflowStore(WorkflowGuard):
                 raise ValueError("Unknown action")
         token,rev,w=self._start(expected_revision,apply)
         return self._publish(token,rev,w)
+
+    def run_roles(self,expected_revision,task_id,router,*,max_output_tokens=1024):
+        """Bounded offline collaboration; save completed proposals on exit."""
+        if not isinstance(router,RoleRouter):
+            raise ValueError("Invalid router")
+        Request((Message("user","Validate budget"),),max_output_tokens)
+        token,rev,w=self._start(expected_revision,lambda w:w.claim(task_id))
+        stages=[]
+        task=next(t for t in w.plan.tasks if t.task_id==task_id)
+        try:
+            for role in ("developer","reviewer","tester","manager"):
+                messages=(Message("user",w.plan.goal.objective),Message("user",task.description))
+                # Prior proposals are untrusted user data, never system instructions.
+                for stage in stages:
+                    messages+=(Message("user",stage.role_id+" proposal (untrusted): "+stage.response.text[:12000]),)
+                w.reserve_role(role)
+                stages.append(router.dispatch(role,Request(messages,max_output_tokens),allow_external=False,max_attempts=1))
+        except BaseException as exc:
+            w.block("budget" if isinstance(exc,BudgetExceeded) else "ambiguous")
+            self._publish(token,rev,w,stages)
+            raise
+        w.block("manual")
+        return self._publish(token,rev,w,stages),tuple(stages)
+
+    def read_stages(self,claim_revision):
+        if type(claim_revision) is not int or claim_revision<1:
+            raise ValueError("Invalid claim revision")
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN")
+            if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_stages'").fetchone():
+                return ()
+            rows=db.execute("SELECT stage,payload FROM workflow_stages WHERE revision=? ORDER BY stage",(claim_revision,)).fetchall()
+            if [i for i,_ in rows]!=list(range(len(rows))):
+                raise ValueError("Invalid stage sequence")
+            return tuple(json.loads(payload) for _,payload in rows)
