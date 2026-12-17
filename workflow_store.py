@@ -5,7 +5,7 @@ from workflow_guard import WorkflowGuard,Conflict
 from workflow_checkpoint import encode,decode
 from workflow_dispatch import propose
 from provider import Request,Message,Response
-from role_router import RoleRouter
+from role_router import RoleRouter,RouteResult
 from output_budget import BudgetExceeded
 from dataclasses import asdict
 import json
@@ -55,15 +55,12 @@ class WorkflowStore(WorkflowGuard):
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
             db.execute("UPDATE guard SET owner=?,revision=revision+1 WHERE id=1",(token,))
         return token,rev+1,w
-    def _publish(self,token,rev,w,stages=()):
+    def _publish(self,token,rev,w):
         with closing(self._connect()) as db,db:
             db.execute("BEGIN IMMEDIATE")
             if self._row(db)!=(rev,token):
                 raise Conflict("Stale workflow owner")
             db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
-            if stages:
-                db.execute("CREATE TABLE IF NOT EXISTS workflow_stages (revision INTEGER NOT NULL, stage INTEGER NOT NULL, payload TEXT NOT NULL, PRIMARY KEY(revision,stage))")
-                db.executemany("INSERT INTO workflow_stages VALUES (?,?,?)",((rev,i,json.dumps(asdict(s),ensure_ascii=False)) for i,s in enumerate(stages)))
             db.execute("UPDATE guard SET owner=NULL,revision=revision+1 WHERE id=1")
         return rev+1
     def run(self,expected_revision,task_id,router,role,*,max_output_tokens=1024):
@@ -114,10 +111,12 @@ class WorkflowStore(WorkflowGuard):
             raise ValueError("Invalid router")
         Request((Message("user","Validate budget"),),max_output_tokens)
         token,rev,w=self._start(expected_revision,lambda w:w.claim(task_id))
-        stages=[]
-        task=next(t for t in w.plan.tasks if t.task_id==task_id)
+        return self._continue_roles(token,rev,w,router,[],max_output_tokens)
+
+    def _continue_roles(self,token,rev,w,router,stages,max_output_tokens):
+        task=next(t for t in w.plan.tasks if t.task_id==w.active)
         try:
-            for role in ("developer","reviewer","tester","manager"):
+            for role in ("developer","reviewer","tester","manager")[len(stages):]:
                 messages=(Message("user",w.plan.goal.objective),Message("user",task.description))
                 # Prior proposals are untrusted user data, never system instructions.
                 for stage in stages:
@@ -134,13 +133,47 @@ class WorkflowStore(WorkflowGuard):
             self._publish(token,rev,w)
             raise
         w.block("manual")
-        return self._publish(token,rev,w,stages),tuple(stages)
+        return self._publish(token,rev,w),tuple(stages)
+
+    def resume_roles(self,expected_revision,router,*,operator_confirmed=False,worker_stopped=False,allow_uncertain_repeat=False,max_output_tokens=1024):
+        """Resume latest interrupted multi-role claim, never replay committed stages."""
+        if operator_confirmed is not True or worker_stopped is not True or allow_uncertain_repeat is not True:
+            raise ValueError("Explicit recovery and uncertain-repeat authorization required")
+        if type(expected_revision) is not int or not isinstance(router,RoleRouter):
+            raise ValueError("Invalid resume")
+        Request((Message("user","Validate budget"),),max_output_tokens)
+        from uuid import uuid4
+        token=uuid4().hex
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            rev,owner=self._row(db)
+            if rev!=expected_revision or owner is None:
+                raise Conflict("Expected latest occupied claim")
+            w=self._read(db)
+            if w.state!="blocked" or w.reason!="interrupted":
+                raise ValueError("Expected interrupted claim")
+            # Only claims with committed multi-role stages qualify.
+            saved=self._read_stages(db,rev)
+            if not saved:
+                raise ValueError("No committed stages; manual recovery required")
+            stages=[RouteResult(s["role_id"],s["provider_id"],Response(**s["response"])) for s in saved]
+            w._state="running"
+            w._reason=None
+            w._roles={s.role_id for s in stages}
+            new_rev=rev+1
+            db.execute("INSERT INTO workflow_stages SELECT ?,stage,payload FROM workflow_stages WHERE revision=?",(new_rev,rev))
+            db.execute("UPDATE workflow_state SET payload=? WHERE id=1",(encode(w),))
+            db.execute("UPDATE guard SET owner=?,revision=? WHERE id=1",(token,new_rev))
+        return self._continue_roles(token,new_rev,w,router,stages,max_output_tokens)
 
     def read_stages(self,claim_revision):
         if type(claim_revision) is not int or claim_revision<1:
             raise ValueError("Invalid claim revision")
         with closing(self._connect()) as db,db:
             db.execute("BEGIN")
+            return self._read_stages(db,claim_revision)
+
+    def _read_stages(self,db,claim_revision):
             if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='workflow_stages'").fetchone():
                 return ()
             rows=db.execute("SELECT stage,payload FROM workflow_stages WHERE revision=? ORDER BY stage",(claim_revision,)).fetchall()
