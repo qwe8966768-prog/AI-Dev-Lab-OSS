@@ -15,6 +15,9 @@ class ProfileRunner:
         self._profile=profile
         self._config=config
         self._guarded=GuardedRunner(account_guard(root,profile),runner)
+    @property
+    def account_id(self):
+        return self._profile.account_id
     def run(self,config,payload):
         if not isinstance(config,CLIConfig) or config!=self._config or not config.enabled:
             raise ValueError("Unapproved configuration")
