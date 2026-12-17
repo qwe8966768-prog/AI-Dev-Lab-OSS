@@ -1,5 +1,6 @@
 """Local durable client sequence and authenticated transport contract."""
 import sqlite3
+from threading import Lock
 from contextlib import closing
 from pathlib import Path
 from provider_registry import _identifier
@@ -33,7 +34,11 @@ class StationClient:
         self._sequence=sequence
         self._key=key
         self._transport=transport
+        self._lock=Lock()
     def request(self,action,data):
+        with self._lock:
+            return self._request(action,data)
+    def _request(self,action,data):
         if not isinstance(data,dict):
             raise ValueError("Invalid request")
         payload=encode_response(data)

@@ -43,3 +43,27 @@ class ClientTests(unittest.TestCase):
             return b"{}",mac
         with self.assertRaises(RuntimeError):
             StationClient(self.seq,self.key,tamper).request("heartbeat",{})
+    def test_same_client_serializes(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Event
+        entered=Event()
+        release=Event()
+        seen=[]
+        def transport(station,n,*args):
+            seen.append(n)
+            if n==1:
+                entered.set()
+                if not release.wait(5):
+                    raise RuntimeError("test timeout")
+            return self.server.execute_signed(station,n,*args)
+        client=StationClient(self.seq,self.key,transport)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first=pool.submit(client.request,"heartbeat",{})
+            try:
+                self.assertTrue(entered.wait(3))
+                second=pool.submit(client.request,"claim",{})
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=5),{"ok":True})
+            self.assertIsNotNone(second.result(timeout=5)["claim"])
+        self.assertEqual(seen,[1,2])

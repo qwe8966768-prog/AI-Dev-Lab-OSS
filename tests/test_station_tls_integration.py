@@ -23,8 +23,13 @@ class TLSIntegration(unittest.TestCase):
             subprocess.run([shutil.which("openssl"),"req","-x509","-newkey","rsa:2048","-nodes","-days","1","-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost","-keyout",str(key),"-out",str(cert)],check=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
             store=WorkstationStore.initialize(root/"server.db")
             store.enroll(Workstation("a",("cad",),1),authorized=True)
+            store.enroll(Workstation("b",("cad",),1),authorized=True)
             secret=b"a"*32
-            commands=StationCommands(store,lambda _:secret,lambda:100)
+            keys={"a":secret,"b":b"b"*32}
+            commands=StationCommands(store,keys.get,lambda:100)
+            from station_queue import StationQueue
+            queue=StationQueue(store)
+            queue.submit("task","cad",authorized=True)
             listener.bind(("127.0.0.1",0))
             listener.listen()
             port=listener.getsockname()[1]
@@ -39,6 +44,16 @@ class TLSIntegration(unittest.TestCase):
                         client.request("heartbeat",{})
                 client=StationClient(seq,secret,TLSTransport("localhost",port,cafile=cert,enabled=True,timeout=3))
                 self.assertEqual(client.request("heartbeat",{}),{"ok":True})
+                other=StationClient(ClientSequence(root/"other.db","b"),keys["b"],TLSTransport("localhost",port,cafile=cert,enabled=True,timeout=3))
+                other.request("heartbeat",{})
+                from concurrent.futures import ThreadPoolExecutor
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    results=list(pool.map(lambda c:c.request("claim",{})["claim"],(client,other)))
+                self.assertEqual(sum(x is not None for x in results),1)
+                winner=client if results[0] is not None else other
+                task,token=next(x for x in results if x is not None)
+                winner.request("finish",dict(task=task,token=token,outcome="done"))
+                self.assertEqual(queue.status(task)[0],"done")
             finally:
                 stop.set()
                 thread.join(10)
