@@ -23,12 +23,14 @@ class CollaborationResult:
 
 
 def collaborate(router: RoleRouter, task: str, *, max_steps=3,
-                max_output_tokens=1024) -> CollaborationResult:
-    """Run a fixed sequence with no external opt-in, retries or tool execution."""
+                max_output_tokens=1024, max_attempts=1) -> CollaborationResult:
+    """Run a fixed sequence with no external opt-in or tool execution."""
     if not isinstance(router, RoleRouter):
         raise ValueError("Invalid router")
     if type(max_steps) is not int or not 1 <= max_steps <= len(STAGES):
         raise ValueError("Invalid step limit")
+    if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
+        raise ValueError("Invalid attempt limit")
     original = Message("user", task)
     Request((original,), max_output_tokens)
     stages = []
@@ -39,7 +41,7 @@ def collaborate(router: RoleRouter, task: str, *, max_steps=3,
                         + stage.role_id + "\n" + stage.response.text)
                 for stage in stages)
             request = Request(messages, max_output_tokens)
-            routed = router.dispatch(role, request, allow_external=False)
+            routed = router.dispatch(role, request, allow_external=False, max_attempts=max_attempts)
             stages.append(StageResult(role, routed.provider_id, routed.response))
         except ProviderUnavailable:
             return CollaborationResult("blocked", tuple(stages), role, "provider_unavailable")

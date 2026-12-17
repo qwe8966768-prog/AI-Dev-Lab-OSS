@@ -1,6 +1,6 @@
 """Role-based provider routing; never executes generated instructions."""
 from dataclasses import dataclass
-from provider import Message, Request, Response, complete, validate_text
+from provider import Message, Request, Response, complete, validate_text, ProviderUnavailable
 from provider_registry import ProviderRegistry, _identifier, _capabilities
 
 
@@ -50,12 +50,14 @@ class RoleRouter:
                 raise ValueError("Invalid or duplicate role")
             self._roles[role.role_id] = role
 
-    def dispatch(self, role_id, request, *, allow_external=False):
+    def dispatch(self, role_id, request, *, allow_external=False, max_attempts=1):
         _identifier(role_id)
         if role_id not in self._roles:
             raise ValueError("Unknown role")
         if type(allow_external) is not bool or not isinstance(request, Request):
             raise ValueError("Invalid routing request")
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
+            raise ValueError("Invalid attempt limit")
         role = self._roles[role_id]
         if request.max_output_tokens > role.max_output_tokens:
             raise ValueError("Request exceeds role budget")
@@ -63,6 +65,14 @@ class RoleRouter:
             raise ValueError("Caller system messages are not accepted")
         prepared = Request((Message("system", role.instruction),) + request.messages,
                            request.max_output_tokens)
-        spec, adapter = self._registry.select(role.required,
+        candidates = self._registry.eligible_adapters(role.required,
             allow_external=role.allow_external and allow_external)
-        return RouteResult(role_id, spec.provider_id, complete(adapter, prepared))
+        # Only explicitly unavailable adapters permit fallback. No retries
+        # on ambiguous failures, invalid responses or external requests.
+        for spec, adapter in candidates[:max_attempts]:
+            try:
+                return RouteResult(role_id, spec.provider_id, complete(adapter, prepared))
+            except ProviderUnavailable:
+                if spec.external or max_attempts == 1:
+                    raise ProviderUnavailable("Provider unavailable") from None
+        raise ProviderUnavailable("No available eligible provider")

@@ -8,8 +8,10 @@ A completed sequence is not proof of successful software development, review or 
 
 Prior outputs are passed as explicitly untrusted text. This is not a prompt-injection defense.
 No external providers are selected by this workflow; this is a selection policy, not a network sandbox.
-There are no automatic retries, wall-clock timeouts, parallel execution, persistent stage records or real API adapters.
+There are no automatic retries of the same adapter, wall-clock timeouts, parallel execution, persistent stage records or real API adapters.
 Token limits apply per request and do not enforce aggregate usage or monetary cost.
 Keep results private; the drafts may contain confidential text.
 
-本版使用離線模擬流程，依序由開發者、審查者及測試者產生草稿。遇到異常或步數上限時停止，保留已完成階段於記憶體。完成狀態不代表實際程式修改、測試或驗收成功。尚未支援持久化、逾時、備援或真實 AI API。
+本版使用離線模擬流程，依序由開發者、審查者及測試者產生草稿。遇到異常或步數上限時停止，保留已完成階段於記憶體。完成狀態不代表實際程式修改、測試或驗收成功。尚未支援持久化、逾時或真實 AI API。
+
+Dev.5: optional max_attempts (1–3, default 1) permits fallback after ProviderUnavailable. External failures stop immediately; ambiguous errors never trigger fallback. Adapters must only signal ProviderUnavailable when no work was accepted. This is not a guarantee against duplicate charges. Collaboration remains local-only.

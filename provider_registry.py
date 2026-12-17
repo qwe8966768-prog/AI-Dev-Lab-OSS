@@ -67,6 +67,11 @@ class ProviderRegistry:
                    and required <= spec.capabilities]
         return tuple(sorted(matches, key=lambda s: (s.priority, s.provider_id)))
 
+    def eligible_adapters(self, required=frozenset(), *, allow_external=False):
+        """Snapshot eligible adapters in deterministic priority order."""
+        return tuple(self._entries[s.provider_id] for s in
+                     self.candidates(required, allow_external=allow_external))
+
     def select(self, required=frozenset(), *, allow_external=False):
         matches = self.candidates(required, allow_external=allow_external)
         if not matches:
