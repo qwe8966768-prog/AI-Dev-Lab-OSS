@@ -1,5 +1,6 @@
 """Authenticated in-process command boundary; no network listener."""
 import json
+from contextlib import closing
 from station_auth import StationAuthenticator
 from station_queue import StationQueue
 
@@ -20,19 +21,34 @@ class StationCommands:
         self._store=store
         self._clock=clock
     def execute(self,station,sequence,action,payload,signature):
-        self._auth.consume(station,sequence,action,payload,signature)
+        with closing(self._store._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            self._auth._consume(db,station,sequence,action,payload,signature)
+            db.execute("SAVEPOINT command")
+            try:
+                result=self._execute(db,station,action,payload)
+            except ValueError:
+                db.execute("ROLLBACK TO command")
+                db.execute("RELEASE command")
+                result=None
+            else:
+                db.execute("RELEASE command")
+        if result is None:
+            raise ValueError("Command rejected")
+        return result
+    def _execute(self,db,station,action,payload):
         try:
             data=json.loads(payload.decode("utf-8"),object_pairs_hook=unique)
             if not isinstance(data,dict):
                 raise ValueError("Invalid command")
             if action=="heartbeat" and not data:
-                self._store.heartbeat(station,self._clock(),authorized=True)
+                self._store._heartbeat(db,station,self._clock(),authorized=True)
                 return {"ok":True}
             if action=="claim" and not data:
-                claim=self._queue.claim(station,now=self._clock(),authorized=True)
+                claim=self._queue._claim(db,station,now=self._clock(),authorized=True)
                 return {"claim":claim}
             if action=="finish" and set(data)=={"task","token","outcome"}:
-                self._queue.finish(data["task"],station,data["token"],outcome=data["outcome"],authorized=True)
+                self._queue._finish(db,data["task"],station,data["token"],outcome=data["outcome"],authorized=True)
                 return {"ok":True}
         except (ValueError,TypeError,RecursionError):
             raise ValueError("Command rejected") from None

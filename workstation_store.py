@@ -36,14 +36,16 @@ class WorkstationStore:
         with closing(self._connect()) as db,db:
             db.execute("INSERT INTO stations VALUES(?,?,?,NULL)",(station.station_id,json.dumps(station.capabilities),station.slots))
     def heartbeat(self,station_id,now,*,authorized=False):
+        with closing(self._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            return self._heartbeat(db,station_id,now,authorized=authorized)
+    def _heartbeat(self,db,station_id,now,*,authorized=False):
         _identifier(station_id)
         if authorized is not True or type(now) is not int or now<0:
             raise ValueError("Invalid heartbeat")
-        with closing(self._connect()) as db,db:
-            db.execute("BEGIN IMMEDIATE")
-            cur=db.execute("UPDATE stations SET seen=? WHERE id=? AND (seen IS NULL OR seen<?)",(now,station_id,now))
-            if cur.rowcount!=1:
-                raise ValueError("Unknown station or non-increasing heartbeat")
+        cur=db.execute("UPDATE stations SET seen=? WHERE id=? AND (seen IS NULL OR seen<?)",(now,station_id,now))
+        if cur.rowcount!=1:
+            raise ValueError("Unknown station or non-increasing heartbeat")
     def candidates(self,capability,now,*,max_age=60):
         _identifier(capability)
         availability(now,now,max_age)

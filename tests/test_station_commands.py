@@ -44,3 +44,15 @@ class CommandTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.send("a",1,"heartbeat",b'{"station":"b"}')
         self.assertEqual(self.s.candidates("cad",100),())
+    def test_atomic_unexpected_failure(self):
+        from unittest.mock import patch
+        self.send("a",1,"heartbeat")
+        original=self.c._queue._claim
+        def fail(db,*args,**kwargs):
+            original(db,*args,**kwargs)
+            raise RuntimeError("interrupted")
+        with patch.object(self.c._queue,"_claim",side_effect=fail):
+            with self.assertRaises(RuntimeError):
+                self.send("a",2,"claim")
+        self.assertEqual(self.q.status("task"),("pending",None))
+        self.assertIsNotNone(self.send("a",2,"claim")["claim"])

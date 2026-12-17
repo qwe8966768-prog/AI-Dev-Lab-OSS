@@ -12,15 +12,17 @@ class StationAuthenticator:
         with closing(store._connect()) as db,db:
             db.execute("CREATE TABLE IF NOT EXISTS station_sequence(id TEXT PRIMARY KEY, last INTEGER NOT NULL)")
     def consume(self,station,sequence,action,payload,signature):
+        with closing(self._store._connect()) as db,db:
+            db.execute("BEGIN IMMEDIATE")
+            self._consume(db,station,sequence,action,payload,signature)
+    def _consume(self,db,station,sequence,action,payload,signature):
         from provider_registry import _identifier
         _identifier(station)
         key=self._lookup(station)
         if key is None or not verify(key,station,sequence,action,payload,signature):
             raise ValueError("Authentication failed")
-        with closing(self._store._connect()) as db,db:
-            db.execute("BEGIN IMMEDIATE")
-            if not db.execute("SELECT 1 FROM stations WHERE id=?",(station,)).fetchone():
-                raise ValueError("Authentication failed")
-            cur=db.execute("INSERT INTO station_sequence VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last=excluded.last WHERE excluded.last>station_sequence.last",(station,sequence))
-            if cur.rowcount!=1:
-                raise ValueError("Replay or out-of-order request")
+        if not db.execute("SELECT 1 FROM stations WHERE id=?",(station,)).fetchone():
+            raise ValueError("Authentication failed")
+        cur=db.execute("INSERT INTO station_sequence VALUES(?,?) ON CONFLICT(id) DO UPDATE SET last=excluded.last WHERE excluded.last>station_sequence.last",(station,sequence))
+        if cur.rowcount!=1:
+            raise ValueError("Replay or out-of-order request")
