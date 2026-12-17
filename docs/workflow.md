@@ -5,3 +5,5 @@ Base: 7927e74528b70dd812d41a7825c54b236cea1ca2 (V0.4 RC8). Windows and Ubuntu CI
 DevelopmentGoal defines an immutable objective, 1–32 uniquely identified acceptance criteria and a round limit of 1–10 (default 3). These are configuration bounds, not an execution engine or proof of acceptance. Criterion text is untrusted data. No commands are executed and no AI-generated claim constitutes approval.
 
 Next: dependency graph, explicit state transitions, evidence-based acceptance, bounded retries and manual recovery. Preserve V0.4 budget and external-consent policies.
+
+Batch A: immutable task DAG (up to 128 tasks), deterministic ready order, single-process claim/finish/block/review/done states, offline role proposals and explicit operator acceptance. Evidence references are assertions supplied by a trusted operator, not verified artifacts. No persistence, retry, automatic task decomposition, actual code execution or automatic approval. Round limit remains configuration only. Budget denial blocks the active task; no resume yet.
